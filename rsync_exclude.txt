@@ -1,0 +1,29 @@
++ /backend/media/static
+- venv*
+- /backend/media/*
+- /backend/static/*
+- /backend/log/*.log
+- /backend/log/django/*.log
+- /backend/log/celery/*.log
+- /backend/log/celery_beat/*.log
+- /log/*.log
+- /log/django/*.log
+- /log/celery/*.log
+- /log/celery_beat/*.log
+- /backend/backup
+- /backend/skrawpolDjango/settings/docker_*.py
+
+- /.gitmodules
+- /.git/
+- /.gitignore
+- /.gitattributes
+- /.gitkeep
+- /.dockerignore
+- /.editorconfig
+- /frontend/node_modules
+- /frontend/dist
+- /frontend/.angular
+
+
+- .well-known/
+- cgi-bin/

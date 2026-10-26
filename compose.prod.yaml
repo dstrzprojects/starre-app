@@ -1,0 +1,75 @@
+version: '3.7'
+
+services:
+  nginx:
+    restart: always
+    build: deploy/nginx
+    depends_on:
+      - web
+    volumes:
+      - static_volume:/app/static
+      - media_volume:/app/media
+    environment:
+      - VIRTUAL_HOST=${DOMAIN}
+      - LETSENCRYPT_HOST=${DOMAIN}
+      - LETSENCRYPT_EMAIL=p.gajdzica@labmatic.com
+    networks:
+      - default
+      - webproxy
+    ports:
+      - 9011:80
+  web:
+    restart: always
+    build: backend
+    command: gunicorn --log-level debug ${DJANGO_MODULE}.wsgi:application --bind 0.0.0.0:8000
+    expose:
+     - 8000
+    env_file:
+      - .env
+    environment:
+      - WEB=1
+      - DJANGO_CSRF_TRUSTED_ORIGINS=https://${DOMAIN}
+      - TRUST_PROXY="1"
+    volumes:
+      - log_volume:/app/log/django/
+      - static_volume:/app/static/
+      - media_volume:/app/media/
+    depends_on:
+      - db
+    ports:
+      - 9012:8000
+
+  db:
+    image: postgres:18.4-alpine
+    restart: always
+    volumes:
+      - postgres18_data:/var/lib/postgresql/
+    environment:
+      - POSTGRES_USER=${POSTGRES_USER}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
+      - POSTGRES_DB=${POSTGRES_DB}
+    ports:
+      - 9013:5432
+
+  frontend:
+    restart: always
+    build: frontend
+    env_file:
+      - .env
+    ports:
+      - 9014:80
+
+volumes:
+  postgres18_data:
+    name: ${PROJECT_ID}_postgres18_data
+  static_volume:
+    name: ${PROJECT_ID}_static
+  media_volume:
+    name: ${PROJECT_ID}_media
+  log_volume:
+    name: ${PROJECT_ID}_log
+
+networks:
+  webproxy:
+    external: true
+    name: webproxy
