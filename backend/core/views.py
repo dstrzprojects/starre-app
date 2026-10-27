@@ -413,7 +413,7 @@ def contact(request):
     if not subject or len(subject)>120 or any(c in subject for c in '\r\n') or not body or len(body)>5000:return error('Podaj temat i wiadomość do 5000 znaków.')
     if not consume('contact-ip',client_ip(request),5,600):return too_many()
     if not consume('contact-email',reply.lower(),3,600):return too_many()
-    try:EmailMessage('Berea: '+subject,body,settings.DEFAULT_FROM_EMAIL,[recipient],reply_to=[reply]).send(fail_silently=False)
+    try:EmailMessage('Starre: '+subject,body,settings.DEFAULT_FROM_EMAIL,[recipient],reply_to=[reply]).send(fail_silently=False)
     except Exception:return error('Nie udało się wysłać wiadomości.',502)
     return respond({'sent':True})
 

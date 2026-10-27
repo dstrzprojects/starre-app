@@ -1,4 +1,4 @@
-# Berea — strona i aplikacja na telefon
+# Starre — strona i aplikacja na telefon
 
 Ta paczka zawiera Angular (interfejs HTML), Django (logowanie i API), PostgreSQL oraz konfigurację PWA. Zawiera kod źródłowy i zbudowany interfejs; serwer z Docker Compose zbuduje go ponownie podczas instalacji.
 
@@ -39,7 +39,7 @@ docker compose up -d --force-recreate web
 
 ## Skrót na telefonie
 
-Otwórz stronę przez HTTPS i użyj „Dodaj Berea na ekran telefonu”. Na iPhonie wybierz w Safari „Udostępnij” → „Dodaj do ekranu początkowego”. Na Androidzie przeglądarka może pokazać „Zainstaluj aplikację”. PWA zapisuje interfejs do szybkiego uruchomienia, ale aktualne spotkania i zapisy wymagają połączenia z internetem.
+Otwórz stronę przez HTTPS i użyj „Dodaj Starre na ekran telefonu”. Na iPhonie wybierz w Safari „Udostępnij” → „Dodaj do ekranu początkowego”. Na Androidzie przeglądarka może pokazać „Zainstaluj aplikację”. PWA zapisuje interfejs do szybkiego uruchomienia, ale aktualne spotkania i zapisy wymagają połączenia z internetem.
 
 ## Aktualizacja i kopia danych
 

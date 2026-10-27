@@ -9,7 +9,7 @@
         <figure class="verse"><blockquote>{{verse}}</blockquote><figcaption>Rz 12,4–5</figcaption></figure>
         <p class="eyebrow">Razem w parafii</p><h1>Hej{{user ? ', ' + user.name : ''}}.<br>Co robimy razem?</h1>
         @if(next;as e){<section class="hero"><span class="tag">Najbliższe spotkanie</span><h2>{{e.title}}</h2><p>{{day(e.startsAt)}}<br>{{e.place}}</p><div class="people-line"><span class="dots"><i></i><i></i><i></i></span><span><b>{{e.signupCount}} osób będzie na spotkaniu</b><small>Zapraszamy :)</small></span></div><button type="button" class="white-button" (click)="openEvent(e.id)">Zobacz szczegóły →</button></section>}
-        @if(!installed){<button type="button" class="install-link" (click)="install()">＋ Dodaj Berea na ekran telefonu</button>@if(showInstallHelp){<p class="install-help">Na iPhonie: Udostępnij → Dodaj do ekranu początkowego. Na Androidzie: menu przeglądarki → Zainstaluj aplikację lub Dodaj do ekranu głównego.</p>}}
+        @if(!installed){<button type="button" class="install-link" (click)="install()">＋ Dodaj Starre na ekran telefonu</button>@if(showInstallHelp){<p class="install-help">Na iPhonie: Udostępnij → Dodaj do ekranu początkowego. Na Androidzie: menu przeglądarki → Zainstaluj aplikację lub Dodaj do ekranu głównego.</p>}}
         <section class="home-news"><div class="heading-row"><h2>Aktualności</h2><button type="button" class="text-button" (click)="navigate('announcements')">Wszystkie →</button></div>
         <div class="card-grid">@for(a of announcements.slice(0,2);track a.id){<article class="card"><div class="meta">{{date(a.createdAt)}} · {{a.author}}</div><p>{{a.body}}</p></article>}</div></section>
       }
