@@ -1,4 +1,4 @@
-export HOST="dtracker.tracker.datatask.net"
+export HOST="dtracker2.tracker.datatask.net"
 export BASE_DIR="/home/deploy/source/dtracker2_"
 export ENV="prod"
 
