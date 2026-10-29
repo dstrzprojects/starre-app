@@ -38,10 +38,11 @@
         </section>
       }
       @if(page==='tasks'){
-        <p class="eyebrow">Wspólne zadania</p><h1>Działamy razem</h1><div class="task-total"><strong>{{upcomingEventCount}}</strong><span>nadchodzących spotkań<small>Każda mała pomoc robi różnicę.</small></span></div><h2>Wybierz swój wkład</h2>
+        <p class="eyebrow">Wspólne zadania</p><h1>Działamy razem</h1>
+        @if(user){<h2>Moje zadania</h2>@for(item of myTasks;track item.t.id){<div class="card"><b>{{item.t.title}}</b><div class="meta">{{item.e.title}} · {{date(item.e.startsAt)}}</div></div>}@empty{<p class="empty">Nie masz jeszcze wybranych zadań.</p>}}
+        <div class="task-total"><strong>{{upcomingEventCount}}</strong><span>nadchodzących spotkań<small>Każda mała pomoc robi różnicę.</small></span></div><h2>Wybierz swój wkład</h2>
         <div class="task-grid">@for(e of upcoming;track e.id){<section class="task-group"><div class="event-date">{{date(e.startsAt)}}</div><button type="button" class="event-link" (click)="openEvent(e.id)">{{e.title}} →</button>@for(t of e.tasks||[];track t.id){<div class="task-card"><span class="task-icon" [class.taken]="t.people.length>0" [class.mine-task]="t.mine">{{t.mine?'✓':t.people.length?'+':'↗'}}</span><div class="task-info"><b>{{t.title}}</b><small>{{day(e.startsAt)}}</small><span class="task-status">{{t.mine?'Twoje zadanie':t.people.length?'Zajęte ×'+t.people.length:'Wolne'}}</span></div><button type="button" class="task-action" (click)="claim(t)">{{t.mine?'Zrezygnuj':'Wybierz'}}</button></div>}</section>}</div>
         @if(moreUpcoming){<button type="button" class="archive-link" (click)="loadMoreEvents('upcoming')" [disabled]="busy">Pokaż kolejne spotkania ↓</button>}
-        @if(user){<h2>Moje zadania</h2>@for(item of myTasks;track item.t.id){<div class="card"><b>{{item.t.title}}</b><div class="meta">{{item.e.title}} · {{date(item.e.startsAt)}}</div></div>}@empty{<p class="empty">Nie masz jeszcze wybranych zadań.</p>}}
       }
       @if(page==='finance'){
         <p class="eyebrow">Wspólne cele</p><h1>Na co zbieramy?</h1><p class="muted">Wybierz cel i skopiuj dane do przelewu. Kwotę wpiszesz w banku.</p>
