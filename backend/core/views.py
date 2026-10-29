@@ -250,6 +250,11 @@ def events(request):
     e=Event.objects.create(creator=request.user,**fields)
     return respond(event_data(fresh_event(e),request,True),201)
 
+def event_counts(request):
+    if (bad:=require(request,'GET')): return bad
+    midnight=timezone.make_aware(datetime.combine(timezone.localdate(),time.min))
+    return respond({'upcoming':Event.objects.filter(starts_at__gte=midnight).count(),'past':Event.objects.filter(starts_at__lt=midnight).count()})
+
 def event(request,pk):
     e=event_query().filter(pk=pk).first()
     if not e: return error('Nie znaleziono wydarzenia.',404)

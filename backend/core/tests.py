@@ -15,9 +15,25 @@ class CoreFlowTests(TestCase):
     def post(self,url,data,client=None,method='post'):
         c=client or self.client
         return getattr(c,method)(url,data=json.dumps(data),content_type='application/json',HTTP_X_CSRFTOKEN=c.cookies['csrftoken'].value)
+    def test_event_counts_are_not_limited_by_feed_page_size(self):
+        from datetime import timedelta
+        from django.utils import timezone
+        now=timezone.now()
+        for number in range(61):
+            Event.objects.create(creator=self.owner,title=f'Nadchodzące {number}',description='Opis',starts_at=now+timedelta(days=number+1),place='Sala')
+        for number in range(2):
+            Event.objects.create(creator=self.owner,title=f'Minione {number}',description='Opis',starts_at=now-timedelta(days=number+2),place='Sala')
+        counts=self.client.get('/api/events/counts').json()
+        first_page=self.client.get('/api/events?scope=upcoming').json()
+        second_page=self.client.get('/api/events?scope=upcoming&offset=60').json()
+        self.assertEqual(counts,{'upcoming':61,'past':2})
+        self.assertEqual(len(first_page),60)
+        self.assertEqual(len(second_page),1)
     def test_account_event_guest_signup_and_shared_task(self):
         self.client.force_login(self.owner)
-        event=self.post('/api/events',{'title':'Spotkanie','description':'Wspólny czas','topicSummary':'Rozmowa o wspólnocie.','startsAt':'2026-10-09T18:00:00+02:00','place':'Sala'}).json()
+        from datetime import timedelta
+        from django.utils import timezone
+        event=self.post('/api/events',{'title':'Spotkanie','description':'Wspólny czas','topicSummary':'Rozmowa o wspólnocie.','startsAt':(timezone.now()+timedelta(days=2)).isoformat(),'place':'Sala'}).json()
         self.assertEqual(event['topicSummary'],'Rozmowa o wspólnocie.')
         pk=event['id']
         tasks=self.post(f'/api/events/{pk}/tasks',{'tasks':[{'title':'Przygotuj salę'}]},method='put').json()['tasks']

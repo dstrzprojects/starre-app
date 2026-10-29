@@ -12,3 +12,4 @@ backend/local-test.sqlite3
 __pycache__/
 *.pyc
 .vscode/settings.json
+*.patch
