@@ -11,5 +11,6 @@ backend/staticfiles/
 backend/local-test.sqlite3
 __pycache__/
 *.pyc
+/.env.dev
 .vscode/settings.json
 *.patch

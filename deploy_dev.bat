@@ -1,0 +1,1 @@
+wsl -d Ubuntu --cd "%CD%" -- bash ./deploy_dev.sh
