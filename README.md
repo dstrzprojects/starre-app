@@ -2,6 +2,10 @@
 
 Ta paczka zawiera Angular (interfejs HTML), Django (logowanie i API), PostgreSQL oraz konfigurację PWA. Zawiera kod źródłowy i zbudowany interfejs; serwer z Docker Compose zbuduje go ponownie podczas instalacji.
 
+## Cel aplikacji
+
+Pomoc w organizacji pracy wolontariuszy
+
 ## Uruchomienie na serwerze Linux
 
 Potrzebujesz domeny wskazującej na serwer, Docker z `docker compose` oraz wolnych portów 80 i 443. Rozpakuj paczkę w wybranym katalogu i uruchom:
