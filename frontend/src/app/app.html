@@ -21,8 +21,24 @@
       }
       @if(page==='events'||page==='archive'){
         <div class="heading-row"><div><p class="eyebrow">Spotkajmy się</p><h1>{{page==='archive'?'Minione wydarzenia':'Nadchodzące spotkania'}}</h1></div>@if(page==='events'&&user){<button type="button" class="small-button" (click)="newEvent()">+ Utwórz</button>}</div>
-        <div class="card-grid">@for(e of page==='archive'?past:upcoming;track e.id){<article class="card event-card"><div class="event-date">{{date(e.startsAt)}}</div><div class="meta">{{day(e.startsAt)}} · {{e.place}} · {{e.author}}</div><h2>{{e.title}}</h2><p>{{e.description}}</p><button type="button" class="soft-button" (click)="openEvent(e.id)">Szczegóły i zapisy →</button></article>}@empty{<section class="empty-state"><span aria-hidden="true">▣</span><div><b>{{page==='archive'?'Brak minionych wydarzeń':'Brak zaplanowanych spotkań'}}</b><p>{{page==='archive'?'Minione wydarzenia pojawią się tutaj.':'Gdy pojawi się nowe spotkanie, zobaczysz je tutaj.'}}</p></div></section>}</div>
-        @if(page==='events'&&moreUpcoming){<button type="button" class="archive-link" (click)="loadMoreEvents('upcoming')" [disabled]="busy">Pokaż kolejne spotkania ↓</button>}
+        @if(page==='events'){
+          <div class="view-switch" role="group" aria-label="Widok wydarzeń"><button type="button" [class.active]="!calendarMode" (click)="setCalendarMode(false)">Lista</button><button type="button" [class.active]="calendarMode" (click)="setCalendarMode(true)">Kalendarz</button></div>
+          @if(calendarMode){
+            <section class="calendar-panel" aria-label="Kalendarz wydarzeń">
+              <div class="calendar-toolbar"><button type="button" aria-label="Poprzedni miesiąc" [disabled]="previousCalendarDisabled" (click)="changeCalendarMonth(-1)">←</button><h2>{{calendarTitle}}</h2><button type="button" aria-label="Następny miesiąc" [disabled]="nextCalendarDisabled" (click)="changeCalendarMonth(1)">→</button></div>
+              <div class="calendar-weekdays">@for(weekday of calendarWeekdays;track weekday){<span>{{weekday}}</span>}</div>
+              <div class="calendar-grid">@for(day of calendarDays;track day.key){<button type="button" class="calendar-day" [class.outside-month]="!day.current" [class.today]="day.today" [class.selected]="day.key===selectedCalendarDate" [attr.aria-label]="day.number+' '+(day.events.length===1?'wydarzenie':day.events.length+' wydarzeń')" [attr.aria-pressed]="day.key===selectedCalendarDate" (click)="selectCalendarDate(day.key)"><span>{{day.number}}</span>@if(day.events.length){<span class="calendar-event-count">{{day.events.length}}</span>}</button>}</div>
+              @if(calendarLoading){<p class="muted calendar-loading">Ładowanie wydarzeń…</p>}
+              <h2 class="calendar-day-title">{{calendarDayTitle}}</h2>
+              @for(e of selectedCalendarEvents;track e.id){<button type="button" class="calendar-event" [class.past-event]="e.archived" (click)="openEvent(e.id)"><span class="calendar-event-time">{{time(e.startsAt)}}</span><span class="calendar-event-info"><b>{{e.title}}</b><small>{{e.place}} · {{e.archived?'Minione':'Nadchodzące'}}</small></span><span aria-hidden="true">→</span></button>}
+              @empty{@if(!calendarLoading){<p class="empty calendar-empty">Brak wydarzeń w tym dniu.</p>}}
+            </section>
+          }
+        }
+        @if(page==='archive'||(page==='events'&&!calendarMode)){
+          <div class="card-grid">@for(e of page==='archive'?past:upcoming;track e.id){<article class="card event-card"><div class="event-date">{{date(e.startsAt)}}</div><div class="meta">{{day(e.startsAt)}} · {{e.place}} · {{e.author}}</div><h2>{{e.title}}</h2><p>{{e.description}}</p><button type="button" class="soft-button" (click)="openEvent(e.id)">Szczegóły i zapisy →</button></article>}@empty{<section class="empty-state"><span aria-hidden="true">▣</span><div><b>{{page==='archive'?'Brak minionych wydarzeń':'Brak zaplanowanych spotkań'}}</b><p>{{page==='archive'?'Minione wydarzenia pojawią się tutaj.':'Gdy pojawi się nowe spotkanie, zobaczysz je tutaj.'}}</p></div></section>}</div>
+        }
+        @if(page==='events'&&!calendarMode&&moreUpcoming){<button type="button" class="archive-link" (click)="loadMoreEvents('upcoming')" [disabled]="busy">Pokaż kolejne spotkania ↓</button>}
         @if(page==='archive'&&morePast){<button type="button" class="archive-link" (click)="loadMoreEvents('past')" [disabled]="busy">Pokaż starsze wydarzenia ↓</button>}
         @if(page==='events'){<button type="button" class="archive-link" (click)="navigate('archive')">Minione wydarzenia →</button>}
       }

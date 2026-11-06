@@ -255,6 +255,20 @@ def event_counts(request):
     midnight=timezone.make_aware(datetime.combine(timezone.localdate(),time.min))
     return respond({'upcoming':Event.objects.filter(starts_at__gte=midnight).count(),'past':Event.objects.filter(starts_at__lt=midnight).count()})
 
+def event_calendar(request):
+    if (bad:=require(request,'GET')): return bad
+    month=request.GET.get('month','')
+    try:
+        if len(month)!=7 or month[4]!='-': raise ValueError
+        first=datetime.strptime(month,'%Y-%m')
+        if first.strftime('%Y-%m')!=month or not 2000<=first.year<=2100: raise ValueError
+    except (ValueError,TypeError): return error('Podaj miesiąc w formacie RRRR-MM.')
+    following=datetime(first.year+1,1,1) if first.month==12 else datetime(first.year,first.month+1,1)
+    start=timezone.make_aware(first,timezone.get_current_timezone())
+    end=timezone.make_aware(following,timezone.get_current_timezone())
+    events=Event.objects.filter(starts_at__gte=start,starts_at__lt=end).order_by('starts_at','id')
+    return respond([{'id':event.id,'title':event.title,'startsAt':event.starts_at.isoformat(),'place':event.place,'archived':archived(event)} for event in events])
+
 def event(request,pk):
     e=event_query().filter(pk=pk).first()
     if not e: return error('Nie znaleziono wydarzenia.',404)

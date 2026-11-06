@@ -6,6 +6,7 @@ export interface Payment { name:string; address:string; phone:string; account:st
 export interface Task { id:number; title:string; people:string[]; mine:boolean }
 export interface EventItem { id:number; title:string; description:string; topicSummary:string; startsAt:string; place:string; image:string; author:string; mine:boolean; anonymousAuthor:boolean; signupCount:number; archived:boolean; signedUp?:boolean; signupMode?:string; presenceAvailable?:boolean; presenceConfirmed?:boolean; participants?:string[]; tasks?:Task[] }
 export interface EventCounts { upcoming:number; past:number }
+export interface CalendarEvent { id:number; title:string; startsAt:string; place:string; archived:boolean }
 export interface Announcement { id:number; body:string; createdAt:string; author:string; mine:boolean; canDelete:boolean; anonymousAuthor:boolean }
 export interface Notice { id:number; text:string; createdAt:string; read:boolean }
 export interface ContactDetails { name:string; email:string; phone:string; address:string }

@@ -1,7 +1,7 @@
 import { ChangeDetectorRef, Component, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { Api, AdminSettings, Announcement, Bootstrap, ContactDetails, EventCounts, EventItem, Goal, Notice, Payment, Person, Task } from './api';
+import { Api, AdminSettings, Announcement, Bootstrap, CalendarEvent, ContactDetails, EventCounts, EventItem, Goal, Notice, Payment, Person, Task } from './api';
 
 type Page='home'|'announcements'|'events'|'finance'|'tasks'|'account'|'contact'|'support'|'detail'|'eventForm'|'announcementForm'|'archive'|'transfer'|'notices'|'adminSettings';
 type PageHistoryState={starrePage?:Page;eventId?:number};
@@ -11,6 +11,8 @@ export class App {
   page:Page='home';previous:Page='home';loading=true;busy=false;error='';success='';navigationReady=false;
   user:Person|null=null;events:EventItem[]=[];announcements:Announcement[]=[];goals:Goal[]=[];payment:Payment={name:'',address:'',phone:'',account:''};support={name:'',address:'',phone:'',account:''};contactDetails:ContactDetails={name:'',email:'',phone:'',address:''};adminSettings:AdminSettings={contact:{visible:true,name:'',email:'',phone:'',address:''},payment:{name:'',address:'',phone:'',account:''},support:{visible:true,name:'',address:'',phone:'',account:''},navigation:{home:true,announcements:true,events:true,finance:true,tasks:true,contact:true,support:true}};navigation:Bootstrap['navigation']={home:false,announcements:false,events:false,finance:false,tasks:false,contact:false,support:false};contactAvailable=false;
   moreUpcoming=false;morePast=false;moreAnnouncements=false;upcomingEventCount=0;pastEventCount=0;eventSubmitAttempted=false;
+  calendarMode=false;calendarMonth=this.monthKey(new Date());calendarEvents:CalendarEvent[]=[];selectedCalendarDate='';calendarLoading=false;
+  readonly calendarWeekdays=['Pon','Wt','Śr','Czw','Pt','Sob','Niedz'];
   selected:EventItem|null=null;selectedGoal:Goal|null=null;method:'blik'|'bank'='blik';notices:Notice[]=[];
   installPrompt:any=null;installed=false;showInstallHelp=false;
   loginMode:'login'|'register'='login';credentials={name:'',email:'',password:''};
@@ -36,7 +38,7 @@ export class App {
   private visibleOrFallback(page:Page):Page{const section=this.sectionFor(page);return section&&!this.navigation[section]?this.firstVisiblePage():page}
   private writeHistory(page:Page,replace=false){const eventId=page==='detail'?this.selected?.id:undefined;const state:PageHistoryState={starrePage:page,eventId};const url=page==='detail'&&eventId?`#${page}/${eventId}`:`#${page}`;if(replace)window.history.replaceState(state,'',url);else window.history.pushState(state,'',url)}
   private async restoreHistoryPage(){const target=this.historyTarget();let page=target?.starrePage||'home';page=this.visibleOrFallback(page);this.page=page;this.error='';this.success='';if(page==='detail'&&target?.eventId){try{this.selected=await this.api.call<EventItem>('events/'+target.eventId)}catch(e){this.fail(e)}}this.changed();window.scrollTo(0,0)}
-  navigate(page:Page){page=this.visibleOrFallback(page);const current=this.historyTarget();if(page!==this.page||(page==='detail'&&current?.eventId!==this.selected?.id))this.writeHistory(page);this.page=page;this.error='';this.success='';this.changed();window.scrollTo(0,0)}
+  navigate(page:Page){page=this.visibleOrFallback(page);const current=this.historyTarget();if(page!==this.page||(page==='detail'&&current?.eventId!==this.selected?.id))this.writeHistory(page);this.page=page;this.error='';this.success='';this.changed();window.scrollTo(0,0);if(page==='events'&&this.calendarMode)void this.loadCalendarMonth()}
   back(){this.navigate(this.previous||'events')}
   async action(fn:()=>Promise<void>){this.busy=true;this.error='';this.success='';this.changed();try{await fn()}catch(e){this.fail(e)}finally{this.busy=false;this.changed()}}
   fail(e:unknown){this.error=e instanceof Error?e.message:'Wystąpił błąd.';this.changed()}
@@ -44,6 +46,19 @@ export class App {
   now(){return new Date()}
   date(v:string){return new Intl.DateTimeFormat('pl-PL',{day:'numeric',month:'long',timeZone:'Europe/Warsaw'}).format(new Date(v))}
   day(v:string){return new Intl.DateTimeFormat('pl-PL',{weekday:'long',hour:'2-digit',minute:'2-digit',timeZone:'Europe/Warsaw'}).format(new Date(v))}
+  time(v:string){return new Intl.DateTimeFormat('pl-PL',{hour:'2-digit',minute:'2-digit',timeZone:'Europe/Warsaw'}).format(new Date(v))}
+  private monthKey(value:Date){return new Intl.DateTimeFormat('sv-SE',{year:'numeric',month:'2-digit',timeZone:'Europe/Warsaw'}).format(value)}
+  private dayKey(value:string){return new Intl.DateTimeFormat('sv-SE',{year:'numeric',month:'2-digit',day:'2-digit',timeZone:'Europe/Warsaw'}).format(new Date(value))}
+  get calendarTitle(){const [year,month]=this.calendarMonth.split('-').map(Number);return new Intl.DateTimeFormat('pl-PL',{month:'long',year:'numeric',timeZone:'Europe/Warsaw'}).format(new Date(Date.UTC(year,month-1,15,12)))}
+  get calendarDays(){const [year,month]=this.calendarMonth.split('-').map(Number);const first=new Date(Date.UTC(year,month-1,1));const offset=(first.getUTCDay()+6)%7;const count=new Date(Date.UTC(year,month,0)).getUTCDate();const cells=Math.ceil((offset+count)/7)*7;const today=this.dayKey(new Date().toISOString());return Array.from({length:cells},(_,index)=>{const date=new Date(Date.UTC(year,month-1,1-offset+index));const key=date.toISOString().slice(0,10);return{key,number:date.getUTCDate(),current:date.getUTCFullYear()===year&&date.getUTCMonth()+1===month,today:key===today,events:this.calendarEvents.filter(event=>this.dayKey(event.startsAt)===key)}})}
+  get previousCalendarDisabled(){return this.calendarMonth<='2000-01'}
+  get nextCalendarDisabled(){return this.calendarMonth>='2100-12'}
+  get calendarDayTitle(){if(!this.selectedCalendarDate)return '';const [year,month,day]=this.selectedCalendarDate.split('-').map(Number);return new Intl.DateTimeFormat('pl-PL',{weekday:'long',day:'numeric',month:'long',timeZone:'Europe/Warsaw'}).format(new Date(Date.UTC(year,month-1,day,12)))}
+  get selectedCalendarEvents(){return this.calendarEvents.filter(event=>this.dayKey(event.startsAt)===this.selectedCalendarDate).sort((a,b)=>a.startsAt.localeCompare(b.startsAt))}
+  async setCalendarMode(enabled:boolean){this.calendarMode=enabled;if(enabled)await this.loadCalendarMonth();this.changed()}
+  async changeCalendarMonth(amount:number){const [year,month]=this.calendarMonth.split('-').map(Number);const next=new Date(Date.UTC(year,month-1+amount,1));this.calendarMonth=`${next.getUTCFullYear()}-${String(next.getUTCMonth()+1).padStart(2,'0')}`;this.selectedCalendarDate='';await this.loadCalendarMonth()}
+  async selectCalendarDate(date:string){if(date.slice(0,7)!==this.calendarMonth){this.calendarMonth=date.slice(0,7);await this.loadCalendarMonth(date);return}this.selectedCalendarDate=date;this.changed()}
+  async loadCalendarMonth(preferredDate=''){this.calendarLoading=true;this.changed();try{this.calendarEvents=await this.api.call<CalendarEvent[]>(`events/calendar?month=${this.calendarMonth}`);const today=this.dayKey(new Date().toISOString());this.selectedCalendarDate=preferredDate||((this.calendarMonth===this.monthKey(new Date())&&today.slice(0,7)===this.calendarMonth)?today:this.calendarEvents[0]?this.dayKey(this.calendarEvents[0].startsAt):`${this.calendarMonth}-01`)}catch(e){this.fail(e)}finally{this.calendarLoading=false;this.changed()}}
   localInput(v:string){return new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Warsaw',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(v)).replace(' ','T')}
   hasPassed(e:EventItem){const eventDay=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Warsaw',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(e.startsAt));const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Warsaw',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());return eventDay<today}
   get upcoming(){return this.events.filter(e=>!this.hasPassed(e)).sort((a,b)=>a.startsAt.localeCompare(b.startsAt))}

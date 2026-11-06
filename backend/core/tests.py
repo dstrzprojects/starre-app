@@ -29,6 +29,29 @@ class CoreFlowTests(TestCase):
         self.assertEqual(counts,{'upcoming':61,'past':2})
         self.assertEqual(len(first_page),60)
         self.assertEqual(len(second_page),1)
+    def test_calendar_returns_past_and_upcoming_events_for_selected_month(self):
+        from datetime import datetime,timedelta
+        from django.utils import timezone
+        today=timezone.localdate()
+        first=datetime(today.year,today.month,1)
+        if today.month==12: following=datetime(today.year+1,1,1)
+        else: following=datetime(today.year,today.month+1,1)
+        start=timezone.make_aware(first,timezone.get_current_timezone())
+        end=timezone.make_aware(following,timezone.get_current_timezone())
+        before=Event.objects.create(creator=self.owner,title='Poprzedni miesiąc',description='Opis',starts_at=start-timedelta(minutes=1),place='Sala')
+        first_event=Event.objects.create(creator=self.owner,title='Początek miesiąca',description='Opis',starts_at=start,place='Sala')
+        future_event=Event.objects.create(creator=self.owner,title='Koniec miesiąca',description='Opis',starts_at=end-timedelta(minutes=1),place='Sala')
+        after=Event.objects.create(creator=self.owner,title='Następny miesiąc',description='Opis',starts_at=end,place='Sala')
+        result=self.client.get(f'/api/events/calendar?month={today:%Y-%m}')
+        self.assertEqual(result.status_code,200)
+        events=result.json()
+        self.assertEqual([item['id'] for item in events],[first_event.id,future_event.id])
+        self.assertIn('archived',events[0])
+        self.assertNotIn(before.id,[item['id'] for item in events])
+        self.assertNotIn(after.id,[item['id'] for item in events])
+    def test_calendar_rejects_invalid_month(self):
+        self.assertEqual(self.client.get('/api/events/calendar?month=2026-13').status_code,400)
+        self.assertEqual(self.client.get('/api/events/calendar?month=2026').status_code,400)
     def test_account_event_guest_signup_and_shared_task(self):
         self.client.force_login(self.owner)
         from datetime import timedelta
