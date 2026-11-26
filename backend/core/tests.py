@@ -186,6 +186,9 @@ class CoreFlowTests(TestCase):
         self.assertEqual(bootstrap['contactDetails']['email'],'kontakt@example.org')
         self.assertFalse(bootstrap['navigation']['contact'])
         self.assertEqual(bootstrap['payment']['name'],'Wspólnota')
+        settings_payload['navigation']['songs']=False
+        self.assertEqual(self.post('/api/admin/settings',settings_payload,method='patch').status_code,200)
+        self.assertFalse(self.client.get('/api/bootstrap').json()['navigation']['songs'])
         from unittest.mock import patch
         with patch.dict('os.environ',{'CONTACT_TO_EMAIL':''}), patch('core.views.EmailMessage') as mail:
             self.assertEqual(self.post('/api/contact',{'reply':'nadawca@example.org','subject':'Pytanie','message':'Treść'}).status_code,200)
@@ -314,3 +317,282 @@ class CoreFlowTests(TestCase):
         self.assertTrue(self.client.get(f'/api/events/{event.pk}').json()['archived'])
         self.assertEqual(self.post(f'/api/events/{event.pk}/signup',{'anonymous':False}).status_code,400)
         self.assertEqual(self.post(f'/api/tasks/{task.pk}/claim',{}).status_code,400)
+
+
+
+class SongbookTests(TestCase):
+    def test_songbook_preview_download_and_visibility(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from unittest.mock import patch
+
+        with TemporaryDirectory() as directory:
+            pdf = Path(directory) / 'piesni.pdf'
+            with patch('core.views.songbook_path', return_value=pdf):
+                self.assertFalse(self.client.get('/api/bootstrap').json()['songbookAvailable'])
+                self.assertEqual(self.client.get('/api/songbook').status_code, 404)
+                document = b'%PDF-1.4\n%%EOF\n'
+                pdf.write_bytes(document)
+                self.assertTrue(self.client.get('/api/bootstrap').json()['songbookAvailable'])
+
+                preview = self.client.get('/api/songbook')
+                self.assertEqual(preview.status_code, 200)
+                self.assertEqual(preview['Content-Type'], 'application/pdf')
+                self.assertEqual(preview['X-Frame-Options'], 'SAMEORIGIN')
+                self.assertEqual(preview['Content-Disposition'], 'inline; filename="piesni.pdf"')
+                self.assertEqual(b''.join(preview.streaming_content), document)
+
+                download = self.client.get('/api/songbook?download=1')
+                self.assertEqual(download['Content-Disposition'], 'attachment; filename="piesni.pdf"')
+                self.assertEqual(b''.join(download.streaming_content), document)
+                self.assertEqual(self.client.head('/api/songbook').status_code, 200)
+
+                NavigationTab.objects.filter(key='songs').update(visible=False)
+                self.assertFalse(self.client.get('/api/bootstrap').json()['navigation']['songs'])
+                self.assertEqual(self.client.get('/api/songbook').status_code, 404)
+                self.assertEqual(self.client.get('/api/songbook?download=1').status_code, 404)
+
+
+
+class LeaderTests(TestCase):
+    def test_leader_edits_without_taking_ownership_and_assigns_to_active_account(self):
+        from datetime import timedelta
+        from django.contrib.auth.models import Group
+        from django.utils import timezone
+        from .models import Notice, TaskClaim
+
+        author = User.objects.create_user(username='author')
+        leader = User.objects.create_user(username='leader')
+        member = User.objects.create_user(username='member', email='member@example.org')
+        event = Event.objects.create(creator=author,title='Spotkanie',description='Opis',
+                                     starts_at=timezone.now()+timedelta(days=2),place='Sala',
+                                     anonymous_author=True)
+        task = Task.objects.create(event=event,title='Pomoc')
+        announcement = Announcement.objects.create(creator=author,body='Ogłoszenie',anonymous_author=True)
+        event_url=f'/api/events/{event.id}'
+        announcement_url=f'/api/announcements/{announcement.id}'
+        assign_url=f'/api/tasks/{task.id}/assign'
+        event_fields={'title':'Zmienione','description':'Opis','place':'Sala',
+                      'startsAt':event.starts_at.isoformat(),'anonymousAuthor':False}
+        inactive=User.objects.create_user(username='inactive',is_active=False)
+        Profile.objects.create(user=member,display_name='Uczestnik testowy')
+        assignment={'userId':member.id}
+
+        self.client.force_login(member)
+        self.assertEqual(self.client.get(assign_url).status_code,403)
+        self.assertEqual(self.client.post(assign_url,assignment,content_type='application/json').status_code,403)
+        self.assertEqual(self.client.patch(event_url,event_fields,content_type='application/json').status_code,403)
+        self.assertFalse(self.client.get(event_url).json()['canEdit'])
+
+        leader.groups.add(Group.objects.get(name='Lider'))
+        self.client.force_login(leader)
+        self.assertTrue(self.client.get('/api/bootstrap').json()['user']['leader'])
+        event_result=self.client.patch(event_url,event_fields,content_type='application/json')
+        self.assertEqual(event_result.status_code,200,event_result.content)
+        self.assertTrue(event_result.json()['canEdit'])
+        self.assertFalse(event_result.json()['mine'])
+        self.assertTrue(event_result.json()['anonymousAuthor'])
+        tasks=self.client.put(event_url+'/tasks',{'tasks':[{'id':task.id,'title':'Przygotuj salę'}]},content_type='application/json')
+        self.assertEqual(tasks.status_code,200,tasks.content)
+        edited=self.client.patch(announcement_url,{'body':'Nowa treść','anonymousAuthor':False},content_type='application/json')
+        self.assertEqual(edited.status_code,200,edited.content)
+        self.assertTrue(edited.json()['anonymousAuthor'])
+        self.assertFalse(edited.json()['canDelete'])
+        self.assertEqual(self.client.delete(event_url).status_code,403)
+        self.assertEqual(self.client.delete(announcement_url).status_code,403)
+        self.assertEqual(self.client.get('/api/admin/settings').status_code,403)
+
+        candidates=self.client.get(assign_url).json()
+        self.assertIn({'id':member.id,'name':'Uczestnik testowy'},candidates)
+        self.assertTrue(all(set(candidate)=={'id','name'} for candidate in candidates))
+        self.assertNotIn(inactive.id,[candidate['id'] for candidate in candidates])
+        self.assertNotIn(leader.id,[candidate['id'] for candidate in candidates])
+        self.assertEqual(self.client.post(assign_url,{'userId':inactive.id},content_type='application/json').status_code,404)
+        for _ in range(2):
+            assigned=self.client.post(assign_url,assignment,content_type='application/json')
+            self.assertEqual(assigned.status_code,200,assigned.content)
+        self.assertNotIn(member.id,[candidate['id'] for candidate in self.client.get(assign_url).json()])
+        self.assertEqual(TaskClaim.objects.filter(task=task,user=member).count(),1)
+        self.assertEqual(Notice.objects.filter(user=member,text='Przydzielono Ci zadanie: Przygotuj salę.').count(),1)
+        Event.objects.filter(pk=event.id).update(starts_at=timezone.now()-timedelta(days=2))
+        self.assertEqual(self.client.post(assign_url,assignment,content_type='application/json').status_code,400)
+        leader.groups.clear()
+        self.assertEqual(self.client.post(assign_url,assignment,content_type='application/json').status_code,403)
+
+
+
+class ContactLinksTests(TestCase):
+    def test_admin_manages_public_links_and_rejects_other_schemes(self):
+        admin = User.objects.create_superuser(username='links-admin')
+        member = User.objects.create_user(username='links-member')
+        endpoint = '/api/admin/settings'
+        self.client.force_login(admin)
+        settings = self.client.get(endpoint).json()
+        links = [
+            {'label': ' Strona kościoła ', 'url': ' https://church.example.org '},
+            {'label': 'Inna wspólnota', 'url': 'https://community.example.org'},
+        ]
+        settings['contact']['links'] = links
+        self.assertEqual(self.client.patch(endpoint, settings, content_type='application/json').status_code, 200)
+        expected = [{key: value.strip() for key, value in link.items()} for link in links]
+        guest = Client()
+        self.assertEqual(guest.get('/api/bootstrap').json()['contactDetails']['links'], expected)
+
+        settings['contact']['links'] = [{'label': 'Niedozwolony adres', 'url': 'javascript:alert(1)'}]
+        self.assertEqual(self.client.patch(endpoint, settings, content_type='application/json').status_code, 400)
+        self.assertEqual(guest.get('/api/bootstrap').json()['contactDetails']['links'], expected)
+        guest.force_login(member)
+        self.assertEqual(guest.patch(endpoint, settings, content_type='application/json').status_code, 403)
+
+        del settings['contact']['links']
+        settings['navigation']['contact'] = False
+        self.assertEqual(self.client.patch(endpoint, settings, content_type='application/json').status_code, 200)
+        self.assertEqual(guest.get('/api/bootstrap').json()['contactDetails']['links'], [])
+        self.assertEqual(self.client.get(endpoint).json()['contact']['links'], expected)
+        settings['contact']['links'] = []
+        self.assertEqual(self.client.patch(endpoint, settings, content_type='application/json').status_code, 200)
+        self.assertEqual(self.client.get(endpoint).json()['contact']['links'], [])
+
+
+
+class SongbookUploadTests(TestCase):
+    def test_admin_replaces_songbook_and_other_users_cannot_upload(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from unittest.mock import patch
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        url = '/api/songbook'
+        admin = User.objects.create_superuser(username='songbook-admin')
+        member = User.objects.create_user(username='songbook-member')
+        def file(data):
+            return SimpleUploadedFile('book.pdf', data, content_type='application/pdf')
+        first = b'%PDF-1.4\n% first\n%%EOF\n'
+        second = b'%PDF-1.4\n% second\n%%EOF\n'
+        guest = Client()
+        self.assertEqual(guest.post(url, {'pdf': file(first)}).status_code, 401)
+        self.client.force_login(member)
+        self.assertEqual(self.client.post(url, {'pdf': file(first)}).status_code, 403)
+
+        with TemporaryDirectory() as folder:
+            fallback = Path(folder) / 'piesni.pdf'
+            fallback.write_bytes(first)
+            with patch('core.views.songbook_path', return_value=fallback):
+                self.assertEqual(b''.join(guest.get(url).streaming_content), first)
+                secured = Client(enforce_csrf_checks=True)
+                secured.force_login(admin)
+                secured.get('/api/bootstrap')
+                csrf = secured.cookies['csrftoken'].value
+                self.assertEqual(secured.post(url, {'pdf': file(second)}).status_code, 403)
+                def upload(data):
+                    return secured.post(url, {'pdf': file(data)}, HTTP_X_CSRFTOKEN=csrf)
+                self.assertEqual(upload(second).status_code, 200)
+                fallback.unlink()
+                self.assertTrue(guest.get('/api/bootstrap').json()['songbookAvailable'])
+                self.assertEqual(upload(b'not a PDF').status_code, 400)
+                self.assertEqual(b''.join(guest.get(url).streaming_content), second)
+                header, footer = b'%PDF-1.4\n', b'%%EOF'
+                limit = 25_000_000
+                at_limit = header + b'x' * (limit - len(header) - len(footer)) + footer
+                above_limit = at_limit + b'\n'
+                self.assertEqual(upload(at_limit).status_code, 200)
+                self.assertEqual(upload(above_limit).status_code, 413)
+                preview = guest.get(url)
+                self.assertEqual(int(preview['Content-Length']), limit)
+                preview.close()
+                self.assertEqual(upload(first).status_code, 200)
+                download = guest.get(url+'?download=1')
+                self.assertIn('attachment', download['Content-Disposition'])
+                self.assertEqual(b''.join(download.streaming_content), first)
+
+                NavigationTab.objects.filter(key='songs').update(visible=False)
+                self.assertEqual(guest.get(url).status_code, 404)
+                self.assertEqual(upload(second).status_code, 200)
+                self.assertEqual(guest.get(url+'?download=1').status_code, 404)
+
+
+
+class AdminRoleTests(TestCase):
+    def test_only_superuser_can_list_and_change_leader_role(self):
+        from django.contrib.auth.models import Group
+
+        url = '/api/admin/roles'
+        admin = User.objects.create_superuser(username='role-admin')
+        leader = User.objects.create_user(username='role-leader')
+        group = Group.objects.get(name='Lider')
+        leader.groups.add(group)
+        match = User.objects.create_user(username='role-member', email='member@example.org')
+        Profile.objects.create(user=match, display_name='Uczestnik Testowy')
+        User.objects.create_user(username='role-inactive', email='member@example.org', is_active=False)
+        other_group = Group.objects.create(name='Inna grupa')
+        match.groups.add(other_group)
+
+        self.assertEqual(self.client.get(url).status_code, 401)
+        self.client.force_login(leader)
+        self.assertEqual(self.client.get(url).status_code, 403)
+        data = {'userId': match.id, 'leader': True}
+        self.assertEqual(self.client.patch(url, data, content_type='application/json').status_code, 403)
+
+        client = Client(enforce_csrf_checks=True)
+        client.force_login(admin)
+        listed = client.get(url, {'q': 'UCZESTNIK'}).json()
+        self.assertEqual([(item['id'], item['leader']) for item in listed['users']], [(match.id, False)])
+        self.assertEqual([item['id'] for item in client.get(url, {'q': match.email}).json()['users']], [match.id])
+        self.assertEqual(client.patch(url, data, content_type='application/json').status_code, 403)
+        client.get('/api/bootstrap')
+        csrf = client.cookies['csrftoken'].value
+        def update(payload):
+            return client.patch(url, payload, content_type='application/json', HTTP_X_CSRFTOKEN=csrf)
+        self.assertEqual(update({**data, 'leader': 'true'}).status_code, 400)
+        self.assertEqual(update(data).status_code, 200)
+        self.assertTrue(match.groups.filter(pk=group.pk).exists())
+        self.client.force_login(match)
+        self.assertTrue(self.client.get('/api/bootstrap').json()['user']['leader'])
+        self.assertEqual(update({**data, 'leader': False}).status_code, 200)
+        self.assertFalse(self.client.get('/api/bootstrap').json()['user']['leader'])
+        self.assertTrue(match.groups.filter(pk=other_group.pk).exists())
+        match.refresh_from_db()
+        self.assertFalse(match.is_staff)
+        self.assertFalse(match.is_superuser)
+
+
+
+class EventImageRemovalTests(TestCase):
+    def test_only_event_editor_can_remove_photo_and_storage_is_cleaned(self):
+        from tempfile import TemporaryDirectory
+        from django.contrib.auth.models import Group
+        from django.core.files.base import ContentFile
+        from django.test import override_settings
+        from django.utils import timezone
+
+        owner = User.objects.create_user(username='photo-owner')
+        visitor = User.objects.create_user(username='photo-visitor')
+        leader = User.objects.create_user(username='photo-leader')
+        leader.groups.add(Group.objects.get(name='Lider'))
+        event = Event.objects.create(creator=owner, title='Spotkanie', description='Opis',
+                                     starts_at=timezone.now(), place='Sala')
+        url = f'/api/events/{event.pk}/image'
+        with TemporaryDirectory() as folder, override_settings(MEDIA_ROOT=folder):
+            event.image.save('test.jpg', ContentFile(b'test'))
+            name = event.image.name
+            storage = event.image.storage
+            self.assertEqual(self.client.delete(url).status_code, 401)
+            self.client.force_login(visitor)
+            self.assertEqual(self.client.delete(url).status_code, 403)
+            self.assertTrue(storage.exists(name))
+
+            secured = Client(enforce_csrf_checks=True)
+            secured.force_login(leader)
+            self.assertEqual(secured.delete(url).status_code, 403)
+            secured.get('/api/bootstrap')
+            csrf = secured.cookies['csrftoken'].value
+            with self.captureOnCommitCallbacks(execute=True):
+                result = secured.delete(url, HTTP_X_CSRFTOKEN=csrf)
+            self.assertEqual(result.status_code, 200)
+            self.assertEqual(result.json()['image'], '')
+            self.assertFalse(storage.exists(name))
+            event.refresh_from_db()
+            self.assertFalse(event.image)
+
+            self.client.force_login(owner)
+            self.assertEqual(self.client.delete(url).status_code, 200)

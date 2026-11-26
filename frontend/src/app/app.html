@@ -7,29 +7,31 @@
     @else {
       @if(page==='home'){
         <figure class="verse"><blockquote>{{verse}}</blockquote><figcaption>Rz 12,4–5</figcaption></figure>
-        <p class="eyebrow">Razem w parafii</p><h1>Hej{{user ? ', ' + user.name : ''}}.<br>Co robimy razem?</h1>
+        <h1>Hej{{user ? ', ' + user.name : ''}}.<br>Co robimy razem?</h1>
         @if(navigation.events&&next;as e){<section class="hero"><span class="tag">Najbliższe spotkanie</span><h2>{{e.title}}</h2><p>{{day(e.startsAt)}}<br>{{e.place}}</p><div class="people-line"><span class="dots"><i></i><i></i><i></i></span><span><b>{{e.signupCount}} osób będzie na spotkaniu</b><small>Zapraszamy :)</small></span></div><button type="button" class="white-button" (click)="openEvent(e.id)">Zobacz szczegóły →</button></section>}
-        @if(!installed){<button type="button" class="install-link" (click)="install()">＋ Dodaj Starre na ekran telefonu</button>@if(showInstallHelp){<p class="install-help">Na iPhonie: Udostępnij → Dodaj do ekranu początkowego. Na Androidzie: menu przeglądarki → Zainstaluj aplikację lub Dodaj do ekranu głównego.</p>}}
+        @if(!installCtaHidden){<button type="button" class="install-link" (click)="install()">＋ Dodaj Starre na ekran telefonu</button>}
+        @if(showInstallHelp){<p class="install-help">Na iPhonie: Udostępnij → Dodaj do ekranu początkowego. Na Androidzie: menu przeglądarki → Zainstaluj aplikację lub Dodaj do ekranu głównego.</p>}
         @if(navigation.announcements){<section class="home-news"><div class="heading-row"><h2>Aktualności</h2><button type="button" class="text-button" (click)="navigate('announcements')">Wszystkie →</button></div>
         <div class="card-grid">@for(a of announcements.slice(0,2);track a.id){<article class="card"><div class="meta">{{date(a.createdAt)}} · {{a.author}}</div><p>{{a.body}}</p></article>}</div></section>
         }
       }
       @if(page==='announcements'){
-        <div class="heading-row"><div><p class="eyebrow">Bądź na bieżąco</p><h1>Ogłoszenia</h1></div>@if(user){<button type="button" class="small-button" (click)="newAnnouncement()">+ Utwórz</button>}</div>
-        <div class="card-grid">@for(a of announcements;track a.id){<article class="card announcement"><div class="meta">{{date(a.createdAt)}} · {{a.author}} @if(a.mine){<span class="mine">Twoje</span>}</div><p>{{a.body}}</p>@if(a.mine||a.canDelete){<div class="actions">@if(a.mine){<button type="button" (click)="editAnnouncement(a)">Edytuj</button>}<button type="button" class="danger-text" (click)="deleteAnnouncement(a)">Usuń</button></div>}</article>}@empty{<p class="empty">Nie ma jeszcze ogłoszeń.</p>}</div>
+        <div class="heading-row"><div><h1>Ogłoszenia</h1></div>@if(user){<button type="button" class="small-button" (click)="newAnnouncement()">+ Utwórz</button>}</div>
+        <div class="card-grid">@for(a of announcements;track a.id){<article class="card announcement"><div class="meta">{{date(a.createdAt)}} · {{a.author}} @if(a.mine){<span class="mine">Twoje</span>}</div><p>{{a.body}}</p>@if(a.canEdit||a.canDelete){<div class="actions">@if(a.canEdit){<button type="button" (click)="editAnnouncement(a)">Edytuj</button>}@if(a.canDelete){<button type="button" class="danger-text" (click)="deleteAnnouncement(a)">Usuń</button>}</div>}</article>}@empty{<p class="empty">Nie ma jeszcze ogłoszeń.</p>}</div>
         @if(moreAnnouncements){<button type="button" class="archive-link" (click)="loadMoreAnnouncements()" [disabled]="busy">Pokaż starsze ogłoszenia ↓</button>}
       }
       @if(page==='events'||page==='archive'){
         <div class="heading-row"><div><h1>{{page==='archive'?'Minione wydarzenia':'Nadchodzące spotkania'}}</h1></div>@if(page==='events'&&user){<button type="button" class="small-button" (click)="newEvent()">+ Utwórz</button>}</div>
         @if(page==='events'){
-          <div class="view-switch" role="group" aria-label="Widok wydarzeń"><button type="button" [class.active]="!calendarMode" (click)="setCalendarMode(false)">Lista</button><button type="button" [class.active]="calendarMode" (click)="setCalendarMode(true)">Kalendarz</button></div>
+          <div class="view-switch" role="group" aria-label="Widok wydarzeń"><button type="button" [class.active]="calendarMode" [attr.aria-pressed]="calendarMode" (click)="setCalendarMode(true)">Kalendarz</button><button type="button" [class.active]="!calendarMode" [attr.aria-pressed]="!calendarMode" (click)="setCalendarMode(false)">Lista wydarzeń</button></div>
           @if(calendarMode){
             <section class="calendar-panel" aria-label="Kalendarz wydarzeń">
               <div class="calendar-toolbar"><button type="button" aria-label="Poprzedni miesiąc" [disabled]="previousCalendarDisabled" (click)="changeCalendarMonth(-1)">←</button><h2>{{calendarTitle}}</h2><button type="button" aria-label="Następny miesiąc" [disabled]="nextCalendarDisabled" (click)="changeCalendarMonth(1)">→</button></div>
               <div class="calendar-weekdays">@for(weekday of calendarWeekdays;track weekday){<span>{{weekday}}</span>}</div>
-              <div class="calendar-grid">@for(day of calendarDays;track day.key){<button type="button" class="calendar-day" [class.outside-month]="!day.current" [class.today]="day.today" [class.selected]="day.key===selectedCalendarDate" [attr.aria-label]="day.number+' '+(day.events.length===1?'wydarzenie':day.events.length+' wydarzeń')" [attr.aria-pressed]="day.key===selectedCalendarDate" (click)="selectCalendarDate(day.key)"><span>{{day.number}}</span>@if(day.events.length){<span class="calendar-event-count">{{day.events.length}}</span>}</button>}</div>
+              <div class="calendar-grid">@for(day of calendarDays;track day.key){<button type="button" class="calendar-day" [class.outside-month]="!day.current" [class.today]="day.today" [class.selected]="day.key===selectedCalendarDate" [attr.aria-label]="day.number+' '+(day.events.length===1?'wydarzenie':day.events.length+' wydarzeń')" [attr.aria-pressed]="day.key===selectedCalendarDate" (click)="onCalendarDayClick(day.key,$event)"><span>{{day.number}}</span>@if(day.events.length){<span class="calendar-event-count">{{day.events.length}}</span>}</button>}</div>
               @if(calendarLoading){<p class="muted calendar-loading">Ładowanie wydarzeń…</p>}
               <h2 class="calendar-day-title">{{calendarDayTitle}}</h2>
+              @if(user&&selectedCalendarDate){<button type="button" class="text-button" (click)="newEvent(selectedCalendarDate)">+ Utwórz wydarzenie w tym dniu</button>}
               @for(e of selectedCalendarEvents;track e.id){<button type="button" class="calendar-event" [class.past-event]="e.archived" (click)="openEvent(e.id)"><span class="calendar-event-time">{{time(e.startsAt)}}</span><span class="calendar-event-info"><b>{{e.title}}</b><small>{{e.place}} · {{e.archived?'Minione':'Nadchodzące'}}</small></span><span aria-hidden="true">→</span></button>}
               @empty{@if(!calendarLoading){<p class="empty calendar-empty">Brak wydarzeń w tym dniu.</p>}}
             </section>
@@ -48,9 +50,45 @@
           <div class="meta">{{e.author}} @if(e.mine){<span class="mine">Twoje</span>}</div><div class="event-date">{{date(e.startsAt)}}</div><div class="meta">{{day(e.startsAt)}} · {{e.place}}</div><hr><h2>Co nas czeka?</h2><p>{{e.description}}</p>@if(e.topicSummary){<section class="topic-summary"><h2>Podsumowanie tematu</h2><p>{{e.topicSummary}}</p></section>}@if(e.image){<img class="event-photo" [src]="e.image" [alt]="'Zdjęcie: '+e.title">}
           <details class="participants"><summary><span class="dots"><i></i><i></i><i></i></span><b>{{e.signupCount}} osób będzie na spotkaniu</b> ⌄</summary><div class="participant-list">@for(person of e.participants||[];track $index){<div>{{person}}</div>}@empty{Jeszcze nikt się nie zapisał.}</div></details>
           @if(e.archived){<p class="muted">To spotkanie już się odbyło.</p>}@else if(e.signedUp){<button type="button" class="soft-button full" (click)="cancelSignup()">✓ Zapisano: {{e.signupMode}} · Anuluj</button>}@else{<button type="button" class="primary full" (click)="signup(false)">Dołączam do spotkania →</button><button type="button" class="anonymous-link" (click)="signup(true)">lub zapisz się anonimowo</button>}
-          <div class="heading-row"><h2>Podział zadań</h2>@if(e.mine){<button type="button" class="text-button" (click)="editEvent(e)">Edytuj</button>}</div>
-          @for(t of e.tasks||[];track t.id){<div class="task-card"><span class="task-icon" [class.taken]="t.people.length>0" [class.mine-task]="t.mine">{{t.mine?'✓':t.people.length?'+':'↗'}}</span><div class="task-info"><b>{{t.title}}</b><small>{{day(e.startsAt)}}</small><details><summary [class.mine-color]="t.mine">{{t.mine?'Twoje zadanie':t.people.length?'Zajęte ×'+t.people.length:'Wolne'}}</summary>@if(t.people.length){<div class="claimants">{{t.people.join(', ')}}</div>}</details></div>@if(!e.archived){<button type="button" class="task-action" (click)="claim(t)">{{t.mine?'Zrezygnuj':'Wybierz'}}</button>}</div>}
-          @if(e.mine){<div class="actions"><button type="button" (click)="editEvent(e)">Edytuj wydarzenie</button><button type="button" class="danger-text" (click)="deleteEvent(e)">Usuń</button></div>}
+          <div class="heading-row"><h2>Podział zadań</h2>@if(e.canEdit){<button type="button" class="text-button" (click)="editEvent(e)">Edytuj</button>}</div>
+          @for(t of e.tasks||[];track t.id){<div class="task-card"><span class="task-icon" [class.taken]="t.people.length>0" [class.mine-task]="t.mine">{{t.mine?'✓':t.people.length?'+':'↗'}}</span><div class="task-info"><b>{{t.title}}</b><small>{{day(e.startsAt)}}</small><details><summary [class.mine-color]="t.mine">{{t.mine?'Twoje zadanie':t.people.length?'Zajęte ×'+t.people.length:'Wolne'}}</summary>@if(t.people.length){<div class="claimants">{{t.people.join(', ')}}</div>}</details></div>@if(!hasPassed(e)){
+              <div class="task-card-actions">
+                <button type="button" class="task-action" (click)="claim(t)">{{t.mine?'Zrezygnuj':'Wybierz'}}</button>
+                @if(user?.leader){<button type="button" class="task-assign-button" aria-haspopup="dialog" [attr.aria-label]="'Przydziel zadanie: '+t.title" (click)="openAssignment(t,assignmentDialog)">Przydziel</button>}
+              </div>
+            }</div>
+          }
+          <dialog #assignmentDialog class="assignment-dialog" aria-labelledby="assignment-title"
+                  (close)="resetAssignment(assignmentDialog)" (cancel)="assignmentSaving && $event.preventDefault()">
+            <div class="assignment-heading">
+              <div>
+                <h2 id="assignment-title">Przydziel zadanie</h2>
+                @if(assignmentTask;as task){<p>{{task.title}}</p>}
+              </div>
+              <button type="button" class="assignment-close" aria-label="Zamknij okno" [disabled]="assignmentSaving" (click)="assignmentDialog.close()" autofocus>×</button>
+            </div>
+            @if(assignmentTask;as task){
+              @if(assignmentError){<p class="assignment-error" role="alert">{{assignmentError}}</p>}
+              @if(assignmentLoading){<p class="muted" role="status">Wczytuję listę użytkowników…</p>}
+              @else if(taskAssignees.length){
+                <form (ngSubmit)="assignTask(task,assignee,assignmentDialog)">
+                  <label>Komu przydzielić zadanie?
+                    <select #assignee class="task-assignee" required [disabled]="assignmentSaving">
+                      <option value="" disabled selected>Wybierz użytkownika</option>
+                      @for(candidate of taskAssignees;track candidate.id){<option [value]="candidate.id">{{candidate.name}} (ID: {{candidate.id}})</option>}
+                    </select>
+                  </label>
+                  <div class="assignment-actions">
+                    <button type="button" class="soft-button" [disabled]="assignmentSaving" (click)="assignmentDialog.close()">Anuluj</button>
+                    <button type="submit" class="soft-button assignment-submit" [disabled]="assignmentSaving">Przydziel zadanie</button>
+                  </div>
+                </form>
+              }@else if(assignmentError){
+                <button type="button" class="soft-button" (click)="loadTaskAssignees(task,assignmentDialog)">Spróbuj ponownie</button>
+              }@else{<p class="muted">Brak użytkowników dostępnych do przydzielenia.</p>}
+            }
+          </dialog>
+          @if(e.canEdit){<div class="actions"><button type="button" (click)="editEvent(e)">Edytuj wydarzenie</button>@if(e.mine){<button type="button" class="danger-text" (click)="deleteEvent(e)">Usuń</button>}</div>}
         </section>
       }
       @if(page==='tasks'){
@@ -59,6 +97,47 @@
         <div class="task-total"><strong>{{upcomingEventCount}}</strong><span>nadchodzących spotkań<small>Każda mała pomoc robi różnicę.</small></span></div><h2>Wybierz swój wkład</h2>
         <div class="task-grid">@for(e of upcoming;track e.id){<section class="task-group"><div class="event-date">{{date(e.startsAt)}}</div><button type="button" class="event-link" (click)="openEvent(e.id)">{{e.title}} →</button>@for(t of e.tasks||[];track t.id){<div class="task-card"><span class="task-icon" [class.taken]="t.people.length>0" [class.mine-task]="t.mine">{{t.mine?'✓':t.people.length?'+':'↗'}}</span><div class="task-info"><b>{{t.title}}</b><small>{{day(e.startsAt)}}</small><span class="task-status">{{t.mine?'Twoje zadanie':t.people.length?'Zajęte ×'+t.people.length:'Wolne'}}</span></div><button type="button" class="task-action" (click)="claim(t)">{{t.mine?'Zrezygnuj':'Wybierz'}}</button></div>}</section>}</div>
         @if(moreUpcoming){<button type="button" class="archive-link" (click)="loadMoreEvents('upcoming')" [disabled]="busy">Pokaż kolejne spotkania ↓</button>}
+        <details class="card task-archive">
+          <summary>Archiwum zadań</summary>
+          <div class="task-grid">
+            @for(e of archivedTaskEvents;track e.id){
+              <section class="task-group">
+                <div class="event-date">{{date(e.startsAt)}}</div>
+                @if(navigation.events){<button type="button" class="event-link" (click)="openEvent(e.id)">{{e.title}} →</button>}
+                @else{<h3>{{e.title}}</h3>}
+                @for(t of e.tasks||[];track t.id){
+                  <div class="task-card">
+                    <span class="task-icon" [class.mine-task]="t.mine" aria-hidden="true">{{t.mine?'✓':'·'}}</span>
+                    <div class="task-info"><b>{{t.title}}</b><small>{{t.mine?'Twoje zadanie':t.people.length?'Liczba zapisanych: '+t.people.length:'Brak zapisanych'}}</small></div>
+                  </div>
+                }
+              </section>
+            }@empty{
+              <p class="empty">{{morePast?'Brak zadań w załadowanych wydarzeniach.':'Brak zadań w archiwum.'}}</p>
+            }
+          </div>
+          @if(morePast){<button type="button" class="archive-link" (click)="loadMoreEvents('past')" [disabled]="busy">Pokaż starsze wydarzenia ↓</button>}
+        </details>
+      }
+      @if(page==='songs'){
+        <h1>Pieśni</h1>
+        @if(songbookAvailable){
+          <section class="songbook" aria-label="Śpiewnik">
+            <div class="songbook-header">
+              <div class="songbook-heading">
+                <span class="songbook-icon" aria-hidden="true">♪</span>
+                <div><h2>Śpiewnik</h2><p>Dokument PDF</p></div>
+              </div>
+              <div class="songbook-actions">
+                <a class="soft-button" href="/api/songbook" target="_blank" rel="noopener" aria-label="Otwórz PDF w nowej karcie">Otwórz w nowej karcie ↗</a>
+                <a class="soft-button songbook-download" href="/api/songbook?download=1" download="piesni.pdf">Pobierz PDF ↓</a>
+              </div>
+            </div>
+            <iframe class="songbook-preview" src="/api/songbook#view=FitH&amp;toolbar=0&amp;navpanes=0" title="Śpiewnik w formacie PDF"></iframe>
+          </section>
+        }@else{
+          <p class="empty">Śpiewnik nie został jeszcze dodany.</p>
+        }
       }
       @if(page==='finance'){
         <h1>Na co zbieramy?</h1><p class="muted">Wybierz cel i skopiuj dane do przelewu. Kwotę wpiszesz w banku.</p>
@@ -67,29 +146,96 @@
       @if(page==='transfer'&&selectedGoal;as g){<button type="button" class="back" (click)="back()">← Finanse</button><p class="eyebrow">{{g.title}}</p><h1>{{method==='blik'?'BLIK na telefon':'Przelew bankowy'}}</h1><div class="card">@if(method==='blik'){@if(payment.phone){<div class="copy-field"><small>Odbiorca</small><b>{{payment.name}}</b><button type="button" (click)="copy(payment.name)">Kopiuj</button></div><div class="copy-field"><small>Telefon</small><b>{{payment.phone}}</b><button type="button" (click)="copy(payment.phone)">Kopiuj</button></div>}@else{<p>Dane BLIK nie zostały jeszcze ustawione.</p>}}@else{@if(payment.account){<div class="copy-field"><small>Odbiorca</small><b>{{payment.name}}</b><button type="button" (click)="copy(payment.name)">Kopiuj</button></div><div class="copy-field"><small>Adres</small><b>{{payment.address}}</b><button type="button" (click)="copy(payment.address)">Kopiuj</button></div><div class="copy-field"><small>Rachunek</small><b>{{payment.account}}</b><button type="button" (click)="copy(payment.account)">Kopiuj</button></div>}@else{<p>Rachunek nie został jeszcze ustawiony.</p>}}<div class="copy-field"><small>Tytuł przelewu</small><b>Wsparcie: {{g.title}}</b><button type="button" (click)="copy('Wsparcie: '+g.title)">Kopiuj</button></div><p class="muted">Możesz ustawić w banku przelew cykliczny. Płatność potwierdzasz w swojej aplikacji bankowej.</p></div>}
       @if(page==='account'){
         <p class="eyebrow">Twoje konto</p><h1>{{user?'Profil':'Zaloguj się'}}</h1>
-        @if(user){<div class="card"><h2>{{user.name}}</h2><p class="muted">{{user.email}}</p>@if(user.moderator){<span class="tag-light">Moderator</span>}</div><button type="button" class="option" (click)="loadNotices()">Skrzynka powiadomień →</button><div class="card"><h2>Dane osobowe</h2><form (ngSubmit)="saveProfile()"><label>Imię lub pseudonim<input name="profileName" [(ngModel)]="profile.name" required></label><label>Telefon (opcjonalnie)<input name="profilePhone" [(ngModel)]="profile.phone" type="tel"></label><label class="check"><input name="showName" [(ngModel)]="profile.showName" type="checkbox">Pokazuj mój pseudonim na liście zapisanych</label><button type="submit" class="primary full" [disabled]="busy">Zapisz dane</button></form></div>@if(user.admin){<button type="button" class="option" (click)="openAdminSettings()">Ustawienia aplikacji →</button><p class="muted">Tutaj zmienisz dane kontaktowe, przelewy, wsparcie i widoczność zakładek.</p>}<button type="button" class="text-button" (click)="logout()">Wyloguj</button>}
+        @if(user){<div class="card"><h2>{{user.name}}</h2><p class="muted">{{user.email}}</p>@if(user.moderator){<span class="tag-light">Moderator</span>}</div><button type="button" class="option" (click)="loadNotices()">Skrzynka powiadomień →</button><div class="card"><h2>Dane osobowe</h2><form (ngSubmit)="saveProfile()"><label>Imię lub pseudonim<input name="profileName" [(ngModel)]="profile.name" required></label><label>Telefon (opcjonalnie)<input name="profilePhone" [(ngModel)]="profile.phone" type="tel"></label><label class="check"><input name="showName" [(ngModel)]="profile.showName" type="checkbox">Pokazuj mój pseudonim na liście zapisanych</label><button type="submit" class="primary full" [disabled]="busy">Zapisz dane</button></form></div>@if(user.admin){<button type="button" class="option" (click)="openAdminSettings()">Ustawienia aplikacji →</button>}
+        <div class="card"><button type="button" class="soft-button full" [disabled]="busy" (click)="logout()">Wyloguj</button></div>
+      }
         @else{<div class="card"><div class="switch"><button type="button" [class.active]="loginMode==='login'" (click)="loginMode='login'">Logowanie</button><button type="button" [class.active]="loginMode==='register'" (click)="loginMode='register'">Nowe konto</button></div><form (ngSubmit)="auth()">@if(loginMode==='register'){<label>Pseudonim<input name="name" [(ngModel)]="credentials.name" required autocomplete="nickname"></label>}<label>{{loginMode==='login'?'E-mail lub nazwa administratora':'Adres e-mail'}}<input name="email" [(ngModel)]="credentials.email" [type]="loginMode==='register'?'email':'text'" required [attr.autocomplete]="loginMode==='register'?'email':'username'"></label><label>Hasło<input name="password" [(ngModel)]="credentials.password" type="password" required [attr.autocomplete]="loginMode==='login'?'current-password':'new-password'"></label><button type="submit" class="primary full" [disabled]="busy">{{loginMode==='login'?'Zaloguj się':'Utwórz konto'}}</button></form></div>}
       }
       @if(page==='adminSettings'&&user?.admin){
-        <button type="button" class="back" (click)="navigate('account')">← Konto</button><p class="eyebrow">Tylko dla superusera</p><h1>Ustawienia aplikacji</h1><p class="muted">Zmiany dotyczą ustawień wspólnych aplikacji. Wydarzenia i ogłoszenia możesz edytować tylko wtedy, gdy jesteś ich autorem.</p>
+        <button type="button" class="back" (click)="navigate('account')">← Konto</button><p class="eyebrow">Tylko dla superusera</p><h1>Ustawienia aplikacji</h1><p class="muted">Zarządzaj ustawieniami aplikacji i rolą Lider.</p>
         <form (ngSubmit)="saveAdminSettings()">
           <section class="card"><h2>Kontakt</h2><label>Nazwa lub osoba kontaktowa<input name="contactName" [(ngModel)]="adminSettings.contact.name" maxlength="180"></label><label>Adres e-mail<input name="contactEmail" [(ngModel)]="adminSettings.contact.email" type="email" maxlength="254"></label><label>Telefon<input name="contactPhone" [(ngModel)]="adminSettings.contact.phone" type="tel" maxlength="30"></label><label>Adres<input name="contactAddress" [(ngModel)]="adminSettings.contact.address" maxlength="250"></label><p class="muted">Wysyłanie formularza wymaga skonfigurowanego SMTP na serwerze.</p></section>
+          <section class="card">
+            <h2>Linki w zakładce Kontakt</h2>
+            <p class="muted">Dodaj stronę kościoła, media społecznościowe lub linki do innych wspólnot.</p>
+            @for(link of adminSettings.contact.links;track link;let i=$index){
+              <div class="contact-link-editor">
+                <label>Nazwa linku<input [name]="'contactLinkName'+i" [(ngModel)]="link.label" required maxlength="80" placeholder="np. Strona kościoła"></label>
+                <label>Adres strony<input [name]="'contactLinkUrl'+i" [(ngModel)]="link.url" type="url" required maxlength="2048" placeholder="https://"></label>
+                <button type="button" class="text-button" [attr.aria-label]="'Usuń link '+(i+1)" (click)="removeContactLink(i)">Usuń link</button>
+              </div>
+            }
+            <button type="button" class="soft-button" [disabled]="busy||adminSettings.contact.links.length>=30" (click)="addContactLink()">+ Dodaj link</button>
+          </section>
           <section class="card"><h2>Dane przelewu dla celów</h2><label>Odbiorca<input name="paymentName" [(ngModel)]="adminSettings.payment.name" maxlength="180"></label><label>Adres<input name="paymentAddress" [(ngModel)]="adminSettings.payment.address" maxlength="250"></label><label>Telefon BLIK<input name="paymentPhone" [(ngModel)]="adminSettings.payment.phone" inputmode="numeric" maxlength="9"></label><label>Numer rachunku<input name="paymentAccount" [(ngModel)]="adminSettings.payment.account" inputmode="numeric" maxlength="34"></label></section>
           <section class="card"><h2>Wsparcie</h2><label>Odbiorca<input name="supportName" [(ngModel)]="adminSettings.support.name" maxlength="180"></label><label>Adres<input name="supportAddress" [(ngModel)]="adminSettings.support.address" maxlength="250"></label><label>Telefon BLIK<input name="supportPhone" [(ngModel)]="adminSettings.support.phone" inputmode="numeric" maxlength="9"></label><label>Numer rachunku<input name="supportAccount" [(ngModel)]="adminSettings.support.account" inputmode="numeric" maxlength="34"></label></section>
-          <section class="card"><h2>Widoczność zakładek</h2><label class="check"><input name="navHome" [(ngModel)]="adminSettings.navigation.home" type="checkbox">Start</label><label class="check"><input name="navAnnouncements" [(ngModel)]="adminSettings.navigation.announcements" type="checkbox">Ogłoszenia</label><label class="check"><input name="navEvents" [(ngModel)]="adminSettings.navigation.events" type="checkbox">Spotkania</label><label class="check"><input name="navFinance" [(ngModel)]="adminSettings.navigation.finance" type="checkbox">Finanse</label><label class="check"><input name="navTasks" [(ngModel)]="adminSettings.navigation.tasks" type="checkbox">Grafik</label><label class="check"><input name="navContact" [(ngModel)]="adminSettings.navigation.contact" type="checkbox">Kontakt</label><label class="check"><input name="navSupport" [(ngModel)]="adminSettings.navigation.support" type="checkbox">Wsparcie</label></section>
+          <section class="card"><h2>Widoczność zakładek</h2><label class="check"><input name="navHome" [(ngModel)]="adminSettings.navigation.home" type="checkbox">Start</label><label class="check"><input name="navAnnouncements" [(ngModel)]="adminSettings.navigation.announcements" type="checkbox">Ogłoszenia</label><label class="check"><input name="navEvents" [(ngModel)]="adminSettings.navigation.events" type="checkbox">Spotkania</label><label class="check"><input name="navFinance" [(ngModel)]="adminSettings.navigation.finance" type="checkbox">Finanse</label><label class="check"><input name="navTasks" [(ngModel)]="adminSettings.navigation.tasks" type="checkbox">Grafik</label><label class="check"><input name="navSongs" [(ngModel)]="adminSettings.navigation.songs" type="checkbox">Pieśni</label><label class="check"><input name="navContact" [(ngModel)]="adminSettings.navigation.contact" type="checkbox">Kontakt</label><label class="check"><input name="navSupport" [(ngModel)]="adminSettings.navigation.support" type="checkbox">Wsparcie</label></section>
           <button type="submit" class="primary full" [disabled]="busy">Zapisz ustawienia</button>
         </form>
+        <section class="card">
+          <h2>Uprawnienia użytkowników</h2>
+          <p class="muted">Lider może edytować wydarzenia i ogłoszenia oraz przydzielać zadania.</p>
+          <form (ngSubmit)="findRoleUsers()">
+            <label>Nazwa, login lub e-mail<input name="roleQuery" [(ngModel)]="roleQuery" type="search" maxlength="254"></label>
+            <button type="button" class="soft-button" [disabled]="busy" [attr.aria-expanded]="roleUsers!==null" (click)="roleUsers===null ? findRoleUsers() : hideRoleUsers()">{{roleUsers===null?'Pokaż użytkowników':'Ukryj użytkowników'}}</button>
+            @if(roleUsers!==null){<button type="submit" class="text-button" [disabled]="busy">Szukaj</button>}
+          </form>
+          @if(roleUsers;as people){
+            @if(moreRoleUsers){<p class="muted">Wyświetlono pierwszych 40 kont. Zawęź wyszukiwanie, jeśli nie widzisz właściwej osoby.</p>}
+            @for(person of people;track person.id){
+              <div class="task-card">
+                <div class="task-info">
+                  <b>{{person.name}}</b>
+                  <small>{{person.username}}{{person.email && person.email!==person.username?' · '+person.email:''}}</small>
+                  @if(person.leader){<span class="mine">Lider</span>}
+                </div>
+                <button type="button" class="soft-button" [disabled]="busy" (click)="setLeader(person)">{{person.leader?'Odbierz rolę':'Nadaj rolę Lider'}}</button>
+              </div>
+            }@empty{<p class="muted">Nie znaleziono aktywnych użytkowników.</p>}
+          }
+        </section>
+        <section class="card">
+          <h2>Śpiewnik (PDF)</h2>
+          <p class="muted">{{songbookAvailable?'Śpiewnik jest zapisany. Wgranie nowego pliku zastąpi poprzedni.':'Dodaj PDF, który będzie widoczny w zakładce Pieśni.'}} Maksymalnie {{songbookMaxMb}} MB.</p>
+          <form (ngSubmit)="uploadSongbook(songbookFile)">
+            <label>Wybierz plik PDF <input #songbookFile type="file" accept=".pdf,application/pdf" required [disabled]="busy"></label>
+            <button type="submit" class="primary" [disabled]="busy">{{songbookAvailable?'Podmień śpiewnik':'Wgraj śpiewnik'}}</button>
+          </form>
+        </section>
       }
       @if(page==='eventForm'){
-        <button type="button" class="back" (click)="back()">← Wróć</button><h1>{{eventDraft.id?'Edytuj wydarzenie':'Nowe wydarzenie'}}</h1><form class="card" (ngSubmit)="saveEvent()" novalidate><p class="form-hint">Pola oznaczone * są wymagane.</p><label>Tytuł *<input name="eventTitle" [(ngModel)]="eventDraft.title" [class.invalid-field]="eventSubmitAttempted&&!eventDraft.title.trim()" required maxlength="180"></label><label>Data i godzina *<input name="startsAt" [(ngModel)]="eventDraft.startsAt" type="datetime-local" [class.invalid-field]="eventSubmitAttempted&&!eventDraft.startsAt" required></label><label>Miejsce *<input name="place" [(ngModel)]="eventDraft.place" [class.invalid-field]="eventSubmitAttempted&&!eventDraft.place.trim()" required></label><label>Opis *<textarea name="description" [(ngModel)]="eventDraft.description" rows="4" [class.invalid-field]="eventSubmitAttempted&&!eventDraft.description.trim()" required></textarea></label><label>Podsumowanie tematu (opcjonalne)<textarea name="topicSummary" [(ngModel)]="eventDraft.topicSummary" rows="3" maxlength="4000" placeholder="Najważniejsze myśli lub pytania po spotkaniu"></textarea></label><label>Zdjęcie (opcjonalnie, do 2 MB)<input type="file" accept="image/jpeg,image/png,image/webp" (change)="onImage($event)"></label><label class="check"><input name="anonymousAuthor" [(ngModel)]="eventDraft.anonymousAuthor" type="checkbox">Opublikuj anonimowo</label><h2>Podział zadań</h2>@for(t of eventDraft.tasks;track $index;let i=$index){<div class="draft-task"><input [name]="'task'+i" [(ngModel)]="t.title" placeholder="Nazwa zadania"><button type="button" (click)="removeTask(i)">Usuń</button></div>}<button type="button" class="text-button" (click)="addTask()">+ Dodaj zadanie</button><button type="submit" class="primary full" [disabled]="busy">Zapisz wydarzenie</button></form>
+        <button type="button" class="back" (click)="back()">← Wróć</button><h1>{{eventDraft.id?'Edytuj wydarzenie':'Nowe wydarzenie'}}</h1><form class="card" (ngSubmit)="saveEvent()" novalidate><p class="form-hint">Pola oznaczone * są wymagane.</p><label>Tytuł *<input name="eventTitle" [(ngModel)]="eventDraft.title" [class.invalid-field]="eventSubmitAttempted&&!eventDraft.title.trim()" required maxlength="180"></label><label>Data i godzina *<input name="startsAt" [(ngModel)]="eventDraft.startsAt" type="datetime-local" [class.invalid-field]="eventSubmitAttempted&&!eventDraft.startsAt" required></label><label>Miejsce *<input name="place" [(ngModel)]="eventDraft.place" [class.invalid-field]="eventSubmitAttempted&&!eventDraft.place.trim()" required></label><label>Opis *<textarea name="description" [(ngModel)]="eventDraft.description" rows="4" [class.invalid-field]="eventSubmitAttempted&&!eventDraft.description.trim()" required></textarea></label><label>Podsumowanie tematu (opcjonalne)<textarea name="topicSummary" [(ngModel)]="eventDraft.topicSummary" rows="3" maxlength="4000" placeholder="Najważniejsze myśli lub pytania po spotkaniu"></textarea></label><label>{{currentEventImage?'Podmień zdjęcie (opcjonalnie, do 2 MB)':'Zdjęcie (opcjonalnie, do 2 MB)'}}<input #eventImageInput type="file" accept="image/jpeg,image/png,image/webp" (change)="onImage($event)" [disabled]="busy"></label>
+        @if(currentEventImage){
+          <div class="event-image-editor">
+            @if(removeEventImage){
+              <p class="muted" role="status">Zdjęcie zostanie usunięte po zapisaniu wydarzenia.</p>
+              <button type="button" class="soft-button" [disabled]="busy" (click)="removeEventImage=false">Cofnij usunięcie</button>
+            }@else{
+              <p class="meta">Aktualne zdjęcie</p>
+              <img class="event-photo" [src]="currentEventImage" alt="Aktualne zdjęcie wydarzenia">
+              <div class="actions"><button type="button" class="danger-text" [disabled]="busy" (click)="markEventImageForRemoval(eventImageInput)">Usuń zdjęcie</button></div>
+            }
+          </div>
+        }<label class="check"><input name="anonymousAuthor" [(ngModel)]="eventDraft.anonymousAuthor" [disabled]="editingOthersContent" type="checkbox">Opublikuj anonimowo</label><h2>Podział zadań</h2>@for(t of eventDraft.tasks;track $index;let i=$index){<div class="draft-task"><input [name]="'task'+i" [(ngModel)]="t.title" placeholder="Nazwa zadania"><button type="button" (click)="removeTask(i)">Usuń</button></div>}<button type="button" class="text-button" (click)="addTask()">+ Dodaj zadanie</button><button type="submit" class="primary full" [disabled]="busy">Zapisz wydarzenie</button></form>
       }
       @if(page==='announcementForm'){
-        <button type="button" class="back" (click)="back()">← Ogłoszenia</button><h1>{{announcementDraft.id?'Edytuj ogłoszenie':'Nowe ogłoszenie'}}</h1><form class="card" (ngSubmit)="saveAnnouncement()"><label>Treść<textarea name="body" [(ngModel)]="announcementDraft.body" rows="7" required></textarea></label><label class="check"><input name="announcementAnonymous" [(ngModel)]="announcementDraft.anonymousAuthor" type="checkbox">Opublikuj anonimowo</label><button type="submit" class="primary full" [disabled]="busy">Opublikuj</button></form>
+        <button type="button" class="back" (click)="back()">← Ogłoszenia</button><h1>{{announcementDraft.id?'Edytuj ogłoszenie':'Nowe ogłoszenie'}}</h1><form class="card" (ngSubmit)="saveAnnouncement()"><label>Treść<textarea name="body" [(ngModel)]="announcementDraft.body" rows="7" required></textarea></label><label class="check"><input name="announcementAnonymous" [(ngModel)]="announcementDraft.anonymousAuthor" [disabled]="editingOthersContent" type="checkbox">Opublikuj anonimowo</label><button type="submit" class="primary full" [disabled]="busy">Opublikuj</button></form>
       }
       @if(page==='notices'){<button type="button" class="back" (click)="navigate('account')">← Konto</button><div class="heading-row"><h1>Powiadomienia</h1><button type="button" class="text-button" (click)="readNotices()">Oznacz przeczytane</button></div>@for(n of notices;track n.id){<article class="card" [class.unread]="!n.read"><p>{{n.text}}</p><div class="meta">{{date(n.createdAt)}}</div></article>}@empty{<p class="empty">Brak powiadomień.</p>}}
-      @if(page==='contact'){<h1>Kontakt</h1>@if(contactDetails.name||contactDetails.email||contactDetails.phone||contactDetails.address){<div class="card"><h2>Dane kontaktowe</h2>@if(contactDetails.name){<p><b>{{contactDetails.name}}</b></p>}@if(contactDetails.email){<p><a [href]="'mailto:'+contactDetails.email">{{contactDetails.email}}</a></p>}@if(contactDetails.phone){<p>{{contactDetails.phone}}</p>}@if(contactDetails.address){<p>{{contactDetails.address}}</p>}</div>}<div class="card">@if(contactAvailable){<form (ngSubmit)="sendContact()"><label>Twój e-mail<input name="reply" [(ngModel)]="contact.reply" type="email" required></label><label>Temat<input name="subject" [(ngModel)]="contact.subject" required></label><label>Wiadomość<textarea name="message" [(ngModel)]="contact.message" rows="6" required></textarea></label><button type="submit" class="primary full" [disabled]="busy">Wyślij wiadomość</button></form>}@else{<p class="muted">Formularz kontaktowy nie jest jeszcze skonfigurowany.</p>}</div>}
+      @if(page==='contact'){<h1>Kontakt</h1>@if(contactDetails.name||contactDetails.email||contactDetails.phone||contactDetails.address){<div class="card"><h2>Dane kontaktowe</h2>@if(contactDetails.name){<p><b>{{contactDetails.name}}</b></p>}@if(contactDetails.email){<p><a [href]="'mailto:'+contactDetails.email">{{contactDetails.email}}</a></p>}@if(contactDetails.phone){<p>{{contactDetails.phone}}</p>}@if(contactDetails.address){<p>{{contactDetails.address}}</p>}</div>}
+        @if(contactDetails.links.length){
+          <section class="card">
+            <h2>Przydatne linki</h2>
+            <ul class="contact-link-list">
+              @for(link of contactDetails.links;track $index){
+                <li><a [href]="link.url" target="_blank" rel="noopener noreferrer">{{link.label}} <span aria-hidden="true">↗</span></a></li>
+              }
+            </ul>
+          </section>
+        }
+        <div class="card">@if(contactAvailable){<form (ngSubmit)="sendContact()"><label>Twój e-mail<input name="reply" [(ngModel)]="contact.reply" type="email" required></label><label>Temat<input name="subject" [(ngModel)]="contact.subject" required></label><label>Wiadomość<textarea name="message" [(ngModel)]="contact.message" rows="6" required></textarea></label><button type="submit" class="primary full" [disabled]="busy">Wyślij wiadomość</button></form>}@else{<p class="muted">Formularz kontaktowy nie jest jeszcze skonfigurowany.</p>}</div>}
         @if(page==='support'){<p class="eyebrow">Wsparcie dla wspólnoty</p><h1>Wsparcie</h1><p class="muted">Dobrowolnie możesz wesprzeć rozwój aplikacji. Dane do wpłaty ustawia administrator.</p>@if(support.phone||support.account){<div class="card">@if(support.phone){<h2>BLIK na telefon</h2><div class="copy-field"><small>Odbiorca</small><b>{{support.name}}</b><button type="button" (click)="copy(support.name)">Kopiuj</button></div><div class="copy-field"><small>Telefon</small><b>{{support.phone}}</b><button type="button" (click)="copy(support.phone)">Kopiuj</button></div>}@if(support.account){<h2>Przelew bankowy</h2><div class="copy-field"><small>Odbiorca</small><b>{{support.name}}</b><button type="button" (click)="copy(support.name)">Kopiuj</button></div><div class="copy-field"><small>Adres</small><b>{{support.address}}</b><button type="button" (click)="copy(support.address)">Kopiuj</button></div><div class="copy-field"><small>Rachunek</small><b>{{support.account}}</b><button type="button" (click)="copy(support.account)">Kopiuj</button></div>}</div>}}
     }
   </main>
-  @if(navigationReady){<nav class="nav" aria-label="Główna nawigacja"><p class="nav-caption">Twoja przestrzeń</p>@if(navigation.home){<button type="button" [class.active]="page==='home'" (click)="navigate('home')"><span>⌂</span>Start</button>}@if(navigation.announcements){<button type="button" [class.active]="page==='announcements'" (click)="navigate('announcements')"><span>▤</span>Ogłoszenia</button>}@if(navigation.events){<button type="button" [class.active]="page==='events'||page==='detail'||page==='archive'" (click)="navigate('events')"><span>▣</span>Spotkania</button>}@if(navigation.finance){<button type="button" [class.active]="page==='finance'||page==='transfer'" (click)="navigate('finance')"><span>◈</span>Finanse</button>}@if(navigation.tasks){<button type="button" [class.active]="page==='tasks'" (click)="navigate('tasks')"><span>✓</span>Grafik</button>}@if(navigation.contact){<button type="button" [class.active]="page==='contact'" (click)="navigate('contact')"><span>✉</span>Kontakt</button>}@if(navigation.support){<button type="button" [class.active]="page==='support'" (click)="navigate('support')"><span>♡</span>Wsparcie</button>}</nav>}
+  @if(navigationReady){<nav class="nav" aria-label="Główna nawigacja"><p class="nav-caption">Twoja przestrzeń</p>@if(navigation.home){<button type="button" [class.active]="page==='home'" (click)="navigate('home')"><span>⌂</span>Start</button>}@if(navigation.announcements){<button type="button" [class.active]="page==='announcements'" (click)="navigate('announcements')"><span>▤</span>Ogłoszenia</button>}@if(navigation.events){<button type="button" [class.active]="page==='events'||page==='detail'||page==='archive'" (click)="navigate('events')"><span>▣</span>Spotkania</button>}@if(navigation.finance){<button type="button" [class.active]="page==='finance'||page==='transfer'" (click)="navigate('finance')"><span>◈</span>Finanse</button>}@if(navigation.tasks){<button type="button" [class.active]="page==='tasks'" (click)="navigate('tasks')"><span>✓</span>Grafik</button>}@if(navigation.songs){<button type="button" [class.active]="page==='songs'" (click)="navigate('songs')"><span>♪</span>Pieśni</button>}@if(navigation.contact){<button type="button" [class.active]="page==='contact'" (click)="navigate('contact')"><span>✉</span>Kontakt</button>}@if(navigation.support){<button type="button" [class.active]="page==='support'" (click)="navigate('support')"><span>♡</span>Wsparcie</button>}</nav>}
 </div>

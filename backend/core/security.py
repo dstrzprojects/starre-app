@@ -82,7 +82,7 @@ class AppHeadersMiddleware:
             response['Content-Security-Policy'] = (
                 "default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; "
                 "font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; "
-                "connect-src 'self'; worker-src 'self'; object-src 'none'; "
+                "connect-src 'self'; worker-src 'self'; frame-src 'self'; object-src 'none'; "
                 "base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
             )
         return response

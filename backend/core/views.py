@@ -1,22 +1,24 @@
 import json
 import os
+import re
 import secrets
 from datetime import datetime, time
 from io import BytesIO
 from django.conf import settings
 from django.contrib.auth import authenticate, login, logout
-from django.contrib.auth.models import User
+from django.contrib.auth.models import Group, User
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import RequestDataTooBig, ValidationError
 from django.core.files.base import ContentFile
 from django.core.mail import EmailMessage
-from django.core.validators import validate_email
+from django.core.validators import URLValidator, validate_email
 from django.db import IntegrityError, transaction
+from django.db.models import Q
 from django.http import FileResponse, JsonResponse
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 from django.views.decorators.csrf import ensure_csrf_cookie
-from .models import Announcement, ContactSettings, CreatorSupport, Event, Goal, NavigationTab, Notice, PaymentSettings, Presence, Profile, Signup, Task, TaskClaim
+from .models import Announcement, ContactSettings, CreatorSupport, Event, Goal, NavigationTab, Notice, PaymentSettings, Presence, Profile, Signup, Songbook, Task, TaskClaim
 from .security import client_ip, consume, limited, too_many
 
 
@@ -58,12 +60,23 @@ def feed_offset(request):
     if not raw.isascii() or not raw.isdigit() or len(raw)>5:return None
     offset=int(raw)
     return offset if offset<=10000 else None
+def is_leader(user):
+    if not user.is_authenticated:
+        return False
+    if not hasattr(user, '_starre_is_leader'):
+        user._starre_is_leader = user.groups.filter(name='Lider').exists()
+    return user._starre_is_leader
+
+def can_edit_content(user, creator_id):
+    return user.is_authenticated and (user.pk == creator_id or is_leader(user))
+
 def self_info(user):
     if not user.is_authenticated: return None
     profile, _ = Profile.objects.get_or_create(user=user, defaults={'display_name':user.username.split('@')[0]})
-    return {'id':user.id,'email':user.email,'name':profile.display_name,'phone':profile.phone,'showName':profile.show_name_on_lists,'moderator':user.is_staff,'admin':user.is_superuser}
+    return {'id':user.id,'email':user.email,'name':profile.display_name,'phone':profile.phone,'showName':profile.show_name_on_lists,'moderator':user.is_staff,'admin':user.is_superuser,'leader':is_leader(user)}
 def event_data(e, request, detailed=False):
     data={'id':e.id,'title':e.title,'description':e.description,'topicSummary':e.topic_summary,'startsAt':e.starts_at.isoformat(),'place':e.place,'image':e.image.url if e.image else '', 'author':author(e.creator,e.anonymous_author),'mine':request.user.is_authenticated and e.creator_id==request.user.id,'anonymousAuthor':e.anonymous_author,'signupCount':e.signups.count(),'archived':archived(e)}
+    data['canEdit']=can_edit_content(request.user,e.creator_id)
     data['tasks']=[]
     for t in e.tasks.all():
         claims=list(t.claims.all())
@@ -80,16 +93,16 @@ def event_data(e, request, detailed=False):
         data['participants']=[public_name(s.user) for s in signups if s.user_id]+['Anonimowy uczestnik' for s in signups if not s.user_id]
     return data
 
-def announcement_data(a, request): return {'id':a.id,'body':a.body,'createdAt':a.created_at.isoformat(),'author':author(a.creator,a.anonymous_author),'mine':request.user.is_authenticated and a.creator_id==request.user.id,'canDelete':request.user.is_authenticated and (a.creator_id==request.user.id or request.user.is_staff),'anonymousAuthor':a.anonymous_author}
+def announcement_data(a, request): return {'id':a.id,'body':a.body,'createdAt':a.created_at.isoformat(),'author':author(a.creator,a.anonymous_author),'mine':request.user.is_authenticated and a.creator_id==request.user.id,'canEdit':can_edit_content(request.user,a.creator_id),'canDelete':request.user.is_authenticated and (a.creator_id==request.user.id or request.user.is_staff),'anonymousAuthor':a.anonymous_author}
 
 @ensure_csrf_cookie
 def bootstrap(request):
     if (bad:=require(request,'GET')): return bad
     contact_info = contact_data()
-    return respond({'user':self_info(request.user),'goals':[{'id':g.id,'title':g.title,'description':g.description} for g in Goal.objects.filter(active=True)],'payment':payment_data(),'support':support_data(),'navigation':navigation_data(),'contactDetails':contact_info,'contactAvailable':bool(contact_info['email'] or os.environ.get('CONTACT_TO_EMAIL'))})
+    return respond({'user':self_info(request.user),'goals':[{'id':g.id,'title':g.title,'description':g.description} for g in Goal.objects.filter(active=True)],'payment':payment_data(),'support':support_data(),'navigation':navigation_data(),'contactDetails':{**contact_info,'links':contact_info['links'] if contact_info['visible'] else []},'songbookAvailable':songbook_available(),'contactAvailable':bool(contact_info['email'] or os.environ.get('CONTACT_TO_EMAIL'))})
 
 def navigation_data():
-    visible = {'home': True, 'announcements': True, 'events': True, 'finance': True, 'tasks': True, 'contact': True, 'support': True}
+    visible = {'home': True, 'announcements': True, 'events': True, 'finance': True, 'tasks': True, 'songs': True, 'contact': True, 'support': True}
     for tab in NavigationTab.objects.all():
         visible[tab.key] = tab.visible
     contact = ContactSettings.objects.order_by('pk').first()
@@ -100,17 +113,129 @@ def navigation_data():
         visible['support'] = support.visible
     return visible
 
+def songbook_path():
+    return settings.BASE_DIR / 'piesni.pdf'
+
+SONGBOOK_ID = 1
+SONGBOOK_MAX_MB = 25
+SONGBOOK_MAX_BYTES = SONGBOOK_MAX_MB * 1_000_000
+
+def songbook_available():
+    return songbook_path().is_file() or Songbook.objects.filter(pk=SONGBOOK_ID).exists()
+
+def upload_songbook(request):
+    if (bad:=superuser_required(request)): return bad
+    if not consume('songbook-upload-user', request.user.id, 15, 3600): return too_many()
+    try:
+        file = request.FILES.get('pdf')
+    except RequestDataTooBig:
+        return error(f'Plik może mieć maksymalnie {SONGBOOK_MAX_MB} MB.', 413)
+    if not file:
+        return error('Wybierz plik PDF.')
+    if file.size > SONGBOOK_MAX_BYTES:
+        return error(f'Plik może mieć maksymalnie {SONGBOOK_MAX_MB} MB.', 413)
+    pdf = file.read(SONGBOOK_MAX_BYTES + 1)
+    if len(pdf) > SONGBOOK_MAX_BYTES:
+        return error(f'Plik może mieć maksymalnie {SONGBOOK_MAX_MB} MB.', 413)
+    if not re.match(rb'%PDF-[12]\.[0-9][\r\n]', pdf) or not pdf.rstrip().endswith(b'%%EOF'):
+        return error('Wybrany plik nie wygląda na poprawny PDF.')
+    Songbook.objects.update_or_create(pk=SONGBOOK_ID, defaults={'pdf': pdf})
+    return respond({'songbookAvailable': True})
+
+def songbook(request):
+    if request.method == 'POST':
+        return upload_songbook(request)
+    if request.method not in ('GET', 'HEAD'):
+        return error('Niedozwolona metoda.', 405)
+    if not navigation_data()['songs']:
+        return error('Śpiewnik jest niedostępny.', 404)
+    saved_pdf = Songbook.objects.filter(pk=SONGBOOK_ID).values_list('pdf', flat=True).first()
+    if saved_pdf is not None:
+        pdf = BytesIO(saved_pdf)
+    else:
+        try:
+            pdf = songbook_path().open('rb')
+        except FileNotFoundError:
+            return error('Śpiewnik nie został jeszcze dodany.', 404)
+    response = FileResponse(pdf, content_type='application/pdf', filename='piesni.pdf',
+                            as_attachment=request.GET.get('download') == '1')
+    response['X-Frame-Options'] = 'SAMEORIGIN'
+    response['Cache-Control'] = 'no-store'
+    return response
+
 def support_data():
     p=CreatorSupport.objects.order_by('pk').first()
     return {'visible':p.visible if p else True, 'name':p.name if p else '', 'address':p.address if p else '', 'phone':p.phone if p else '', 'account':p.bank_account if p else ''}
 
 def contact_data():
     p=ContactSettings.objects.order_by('pk').first()
-    return {'visible':p.visible if p else True, 'name':p.name if p else '', 'email':p.email if p else '', 'phone':p.phone if p else '', 'address':p.address if p else ''}
+    return {'visible':p.visible if p else True, 'name':p.name if p else '', 'email':p.email if p else '', 'phone':p.phone if p else '', 'address':p.address if p else '', 'links':p.links if p else []}
+
+def validate_contact_links(items):
+    if not isinstance(items, list) or len(items) > 30:
+        raise ValidationError('Możesz dodać maksymalnie 30 linków.')
+    validate_url = URLValidator(schemes=['http', 'https'])
+    links = []
+    for number, item in enumerate(items, start=1):
+        label = item.get('label') if isinstance(item, dict) else None
+        url = item.get('url') if isinstance(item, dict) else None
+        if not isinstance(label, str) or not 1 <= len(label.strip()) <= 80:
+            raise ValidationError(f'Link {number}: podaj nazwę od 1 do 80 znaków.')
+        if not isinstance(url, str) or len(url.strip()) > 2048:
+            raise ValidationError(f'Link {number}: podaj poprawny adres HTTP lub HTTPS.')
+        try:
+            validate_url(url.strip())
+        except ValidationError:
+            raise ValidationError(f'Link {number}: podaj poprawny adres zaczynający się od https:// lub http://.')
+        links.append({'label': label.strip(), 'url': url.strip()})
+    return links
 
 def contact_recipient():
     configured=ContactSettings.objects.order_by('pk').first()
     return (configured.email if configured and configured.email else os.environ.get('CONTACT_TO_EMAIL','')).strip()
+
+def admin_roles(request):
+    if request.method not in ('GET', 'PATCH'):
+        return error('Niedozwolona metoda.', 405)
+    if (bad:=superuser_required(request)):
+        return bad
+    users = User.objects.filter(is_active=True)
+    if request.method == 'GET':
+        query = request.GET.get('q', '').strip()
+        if len(query) > 254:
+            return error('Wpisz krótszą nazwę lub adres e-mail.')
+        if query:
+            users = users.filter(Q(profile__display_name__icontains=query) |
+                                 Q(username__icontains=query) | Q(email__icontains=query))
+        people = list(users.select_related('profile').prefetch_related('groups')
+                      .order_by('username', 'pk')[:41])
+        return respond({
+            'users': [
+                {'id': user.id, 'name': display(user), 'username': user.username,
+                 'email': user.email, 'leader': any(group.name == 'Lider' for group in user.groups.all())}
+                for user in people[:40]
+            ],
+            'more': len(people) > 40,
+        })
+
+    data = payload(request)
+    user_id = data.get('userId') if isinstance(data, dict) else None
+    leader = data.get('leader') if isinstance(data, dict) else None
+    if type(user_id) is not int or not 0 < user_id <= 2**53-1 or type(leader) is not bool:
+        return error('Wybierz użytkownika i określ, czy ma mieć rolę Lider.')
+    if not consume('role-edit-user', request.user.id, 120, 3600):
+        return too_many()
+    user = users.filter(pk=user_id).first()
+    if not user:
+        return error('Nie znaleziono aktywnego użytkownika.', 404)
+    group = Group.objects.filter(name='Lider').first()
+    if group is None:
+        return error('Brak grupy Lider. Sprawdź, czy wykonano migracje.', 503)
+    if leader:
+        user.groups.add(group)
+    else:
+        user.groups.remove(group)
+    return respond({'id': user.id, 'leader': leader})
 
 def admin_settings(request):
     if request.method not in ('GET','PATCH'): return error('Niedozwolona metoda.',405)
@@ -128,6 +253,8 @@ def admin_settings(request):
                 value=contact_data_in.get(field,'')
                 if not isinstance(value,str): raise ValidationError('Nieprawidłowe dane kontaktowe.')
                 setattr(contact,field,value.strip())
+            if 'links' in contact_data_in:
+                contact.links=validate_contact_links(contact_data_in['links'])
             contact.visible=contact_data_in.get('visible',True)
             if type(contact.visible) is not bool: raise ValidationError('Nieprawidłowa widoczność zakładki Kontakt.')
             contact.full_clean()
@@ -150,12 +277,13 @@ def admin_settings(request):
 
             nav=data.get('navigation')
             allowed={'home','announcements','events','finance','tasks','contact','support'}
-            if not isinstance(nav,dict) or set(nav)!=allowed or any(type(v) is not bool for v in nav.values()):
+            if not isinstance(nav,dict) or not allowed <= set(nav) <= allowed | {'songs'} or any(type(v) is not bool for v in nav.values()):
                 raise ValidationError('Nieprawidłowe ustawienia zakładek.')
             contact.visible=nav['contact'];contact.save(update_fields=['visible'])
             support=CreatorSupport.objects.order_by('pk').first()
             support.visible=nav['support'];support.save(update_fields=['visible'])
-            for key in ('home','announcements','events','finance','tasks'):
+            for key in ('home','announcements','events','finance','tasks','songs'):
+                if key not in nav: continue
                 NavigationTab.objects.update_or_create(key=key,defaults={'visible':nav[key]})
     except ValidationError as exc:
         return error(' '.join(exc.messages))
@@ -274,13 +402,15 @@ def event(request,pk):
     if not e: return error('Nie znaleziono wydarzenia.',404)
     if request.method=='GET': return respond(event_data(e,request,True))
     if (bad:=signed_in(request)): return bad
-    if e.creator_id != request.user.id: return error('Tylko autor może zmienić lub usunąć wydarzenie.',403)
     if request.method=='DELETE':
+        if e.creator_id!=request.user.id:return error('Tylko autor może usunąć wydarzenie.',403)
         e.delete();return respond({'deleted':True})
     if request.method!='PATCH': return error('Niedozwolona metoda.',405)
+    if not can_edit_content(request.user,e.creator_id):return error('Brak uprawnień do edycji wydarzenia.',403)
     data=payload(request)
     if not isinstance(data,dict) or not (fields:=valid_event(data)): return error('Uzupełnij tytuł, datę, miejsce i opis.')
     if not consume('event-edit-user',request.user.id,120,3600):return too_many()
+    if e.creator_id!=request.user.id:fields.pop('anonymous_author',None)
     for key,value in fields.items(): setattr(e,key,value)
     e.save();return respond(event_data(fresh_event(e),request,True))
 
@@ -340,7 +470,7 @@ def event_tasks(request,pk):
     if (bad:=require(request,'PUT')) or (bad:=signed_in(request)): return bad
     e=Event.objects.filter(pk=pk).first()
     if not e: return error('Nie znaleziono wydarzenia.',404)
-    if e.creator_id!=request.user.id: return error('Tylko autor może edytować zadania.',403)
+    if not can_edit_content(request.user,e.creator_id):return error('Brak uprawnień do edycji zadań.',403)
     data=payload(request)
     if not isinstance(data,dict) or not isinstance(data.get('tasks'),list) or len(data['tasks'])>50: return error('Nieprawidłowa lista zadań.')
     incoming=data['tasks'];seen=set();incoming_ids=set()
@@ -375,6 +505,31 @@ def claim(request,pk):
     else:return error('Niedozwolona metoda.',405)
     return respond(event_data(fresh_event(task.event),request,True))
 
+def assign_task(request,pk):
+    if request.method not in ('GET','POST'):return error('Niedozwolona metoda.',405)
+    if (bad:=signed_in(request)):return bad
+    if not is_leader(request.user):return error('Tylko lider może przydzielać zadania innym.',403)
+    task=Task.objects.select_related('event').filter(pk=pk).first()
+    if not task:return error('Nie znaleziono zadania.',404)
+    if archived(task.event):return error('Spotkanie już się odbyło.')
+    active_users=User.objects.filter(is_active=True)
+    if request.method=='GET':
+        candidates=active_users.exclude(pk=request.user.pk).exclude(
+            pk__in=task.claims.values('user_id')
+        ).order_by('profile__display_name','pk').values_list('pk','profile__display_name')
+        return respond([{'id':pk,'name':name or 'Użytkownik'} for pk,name in candidates])
+    if not consume('task-assign-user',request.user.id,120,3600):return too_many()
+    data=payload(request)
+    user_id=data.get('userId') if isinstance(data,dict) else None
+    if type(user_id) is not int or not 0<user_id<=2**53-1:return error('Wybierz użytkownika z listy.')
+    assignee=active_users.exclude(pk=request.user.pk).filter(pk=user_id).first()
+    if not assignee:return error('Nie znaleziono dostępnego konta.',404)
+    with transaction.atomic():
+        _,created=TaskClaim.objects.get_or_create(task=task,user=assignee)
+        if created:
+            Notice.objects.create(user=assignee,text=f'Przydzielono Ci zadanie: {task.title}.')
+    return respond(event_data(fresh_event(task.event),request,True))
+
 def announcements(request):
     if request.method=='GET':
         offset=feed_offset(request)
@@ -400,13 +555,15 @@ def announcement(request,pk):
         if not mine: Notice.objects.create(user=a.creator,text='Twoje ogłoszenie zostało usunięte przez moderatora.')
         a.delete();return respond({'deleted':True})
     if request.method!='PATCH':return error('Niedozwolona metoda.',405)
-    if not mine:return error('Tylko autor może edytować ogłoszenie.',403)
+    if not can_edit_content(request.user,a.creator_id):return error('Brak uprawnień do edycji ogłoszenia.',403)
     data=payload(request)
     if not isinstance(data,dict):return error('Nieprawidłowe dane.')
     if not isinstance(data.get('body'),str) or type(data.get('anonymousAuthor',False)) is not bool:return error('Nieprawidłowe dane.')
     body=data['body'].strip()
     if not body or len(body)>10000:return error('Ogłoszenie musi mieć od 1 do 10000 znaków.')
-    a.body=body;a.anonymous_author=data.get('anonymousAuthor',False);a.save()
+    a.body=body
+    if mine:a.anonymous_author=data.get('anonymousAuthor',False)
+    a.save()
     return respond(announcement_data(a,request))
 
 def goals(request):
@@ -437,10 +594,23 @@ def contact(request):
     return respond({'sent':True})
 
 def event_image(request,pk):
-    if (bad:=require(request,'POST')) or (bad:=signed_in(request)):return bad
+    if request.method not in ('POST','DELETE'):return error('Niedozwolona metoda.',405)
+    if (bad:=signed_in(request)):return bad
     e=Event.objects.filter(pk=pk).first()
     if not e:return error('Nie znaleziono wydarzenia.',404)
-    if e.creator_id!=request.user.id:return error('Tylko autor może zmienić zdjęcie.',403)
+    if not can_edit_content(request.user,e.creator_id):return error('Brak uprawnień do zmiany zdjęcia.',403)
+    if request.method=='DELETE':
+        if not consume('image-delete-user',request.user.id,60,3600):return too_many()
+        with transaction.atomic():
+            current=Event.objects.select_for_update().filter(pk=pk).first()
+            if current is None:return error('Nie znaleziono wydarzenia.',404)
+            if current.image:
+                name=current.image.name
+                storage=current.image.storage
+                current.image=''
+                current.save(update_fields=['image'])
+                transaction.on_commit(lambda:storage.delete(name),robust=True)
+        return respond(event_data(fresh_event(current),request,True))
     file=request.FILES.get('image')
     if not file:return error('Wybierz zdjęcie JPG, PNG lub WebP.',400)
     if file and (file.size>2_000_000 or file.content_type not in ('image/jpeg','image/png','image/webp')):return error('Zdjęcie JPG, PNG lub WebP do 2 MB.',400)

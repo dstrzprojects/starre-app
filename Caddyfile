@@ -1,6 +1,11 @@
 {$DOMAIN} {
     encode zstd gzip
-    request_body {
+    @songbook path /api/songbook
+    @otherRequests not path /api/songbook
+    request_body @songbook {
+        max_size 26MB
+    }
+    request_body @otherRequests {
         max_size 4MB
     }
     handle /media/* {

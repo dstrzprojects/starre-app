@@ -101,6 +101,7 @@ class ContactSettings(models.Model):
     email = models.EmailField(max_length=254, blank=True)
     phone = models.CharField(max_length=30, blank=True)
     address = models.CharField(max_length=250, blank=True)
+    links = models.JSONField(default=list, blank=True)
     class Meta:
         verbose_name = 'Ustawienie kontaktu'
         verbose_name_plural = 'Kontakt'
@@ -113,6 +114,7 @@ class NavigationTab(models.Model):
         EVENTS = 'events', 'Spotkania'
         FINANCE = 'finance', 'Finanse'
         TASKS = 'tasks', 'Grafik'
+        SONGS = 'songs', 'Pieśni'
     key = models.CharField(max_length=24, choices=Key.choices, unique=True)
     visible = models.BooleanField(default=True, verbose_name='Widoczna dla użytkowników')
     class Meta:
@@ -127,3 +129,8 @@ class Presence(models.Model):
     guest_token = models.CharField(max_length=64, blank=True)
     class Meta:
         constraints = [models.UniqueConstraint(fields=['event','user'], condition=models.Q(user__isnull=False), name='unique_presence_user'),models.UniqueConstraint(fields=['event','guest_token'], condition=~models.Q(guest_token=''), name='unique_presence_guest')]
+
+
+
+class Songbook(models.Model):
+    pdf = models.BinaryField(editable=False)
